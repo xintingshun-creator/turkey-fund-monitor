@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Management | Turkey Fund Monitor</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/custom.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="wrap header-inner">
+    <div class="brand">
+      <div class="brand-line1">Turkey Fund Monitor <span>数据管理</span></div>
+    </div>
+    <div class="header-meta">
+      <div class="hm-item"><div class="hm-k">数据更新状态 / Status</div>
+        <div><span class="status-chip" id="hdStatus">—</span></div></div>
+      <div class="global-clock" id="globalClock" role="timer" aria-label="北京时间">
+        <svg class="gc-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M12 6.8V12l3.4 2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="gc-body">
+          <div class="gc-date num" id="gcDate">—</div>
+          <div class="gc-sub"><span id="gcWeekday">—</span><span class="gc-sep"></span><span class="gc-tz">BEIJING · UTC+8</span></div>
+        </div>
+        <div class="gc-time num" id="gcTime">--:--:--</div>
+      </div>
+      <div class="header-nav"><a href="/">← 监控页 Monitor</a></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="admin-layout">
+    <aside class="admin-side">
+      <div class="as-title">Funds / 基金列表</div>
+      <div id="fundList"></div>
+    </aside>
+
+    <div class="admin-main">
+      <div class="page-head" style="padding:0 0 18px">
+        <div>
+          <h1>Data Management <span class="h1-cn">数据管理</span></h1>
+        </div>
+      </div>
+
+      <div class="admin-tabs">
+        <button class="at-tab active" data-tab="edit">数据编辑</button>
+        <button class="at-tab" data-tab="history">历史数据</button>
+        <button class="at-tab" data-tab="runs">更新与日志</button>
+      </div>
+
+      <div id="msgBox"></div>
+      <section id="tabEdit"></section>
+      <section id="tabHistory" class="hidden"></section>
+      <section id="tabRuns" class="hidden"></section>
+    </div>
+  </div>
+</main>
+
+<footer class="app-footer wrap">
+  <div class="ft-l">Turkey Fund Monitor &nbsp;·&nbsp; Local SQLite</div>
+  <div class="ft-r">修改数据不会改变页面样式 · 修改页面样式请编辑「页面设计_可编辑.css」</div>
+</footer>
+
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

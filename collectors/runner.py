@@ -1,0 +1,488 @@
+"""V3.2 update orchestration — collection truth, per fund.
+
+One run per trigger; every fund is isolated; every field carries its own
+provenance. Collection goes through the four REAL management-company
+collectors in `collectors/managers.py` — TEFAS is an official *entry link* only,
+not a confirmed data source (local HTTP is WAF-blocked, /api/DB/* is retired).
+
+V3.2 fixes the "date changed, data did not" defect
+--------------------------------------------------
+V3.1 computed `fresh = ok - no_data` and advanced `settings.last_success_at`
+whenever that was > 0. A run that successfully READ three official pages but
+inserted ZERO rows therefore moved the system update clock. That is exactly the
+reported symptom. V3.2 introduces four distinct outcomes and one hard rule:
+
+    updated         official page read OK, new business data really written
+    unchanged       official page read OK, no new data, NO duplicate row written
+    not_published   official page read OK, no verifiable valuation date yet
+    failed          official source unreachable / unparsable, history preserved
+
+Only `updated` advances a fund's `last_write_at`; only a run with at least one
+`updated` fund advances the global `settings.last_success_at`. A fund-level
+`fund_collection_status` row records both the last successful OFFICIAL READ and
+the last real DATABASE WRITE separately, with the actual source URLs, error and
+run id.
+
+Failure / non-disclosure rules
+------------------------------
+* A fund whose official site cannot be read writes NOTHING.
+* A fund whose official site discloses no new valuation date writes NOTHING.
+* `field_meta` is only refreshed when business data was really written; a
+  no-data attempt must never relabel previously verified provenance as fresh.
+* Return fields are NEVER carried forward: no official disclosure -> NULL -> —.
+* Non-return fields not disclosed by the manager site keep the old value with
+  explicit `carried_forward` provenance (including the ORIGINAL retrieval time),
+  so old data is never presented as freshly collected.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import config as C
+from app.db import (db, insert_allocations, insert_snapshot, set_setting,
+                    utcnow_iso, write_field_meta)
+from app.store import list_funds, quality_check
+from collectors.base import log_line
+from collectors.managers import collect
+
+RETURN_FIELDS = ("daily_return", "monthly_return", "ytd_return", "yearly_return")
+SNAPSHOT_FIELDS = (
+    "last_price", "shares", "total_value", "investors", "market_share",
+    "category_degree", "daily_return", "monthly_return", "ytd_return",
+    "yearly_return",
+)
+
+
+def _carry_meta(prev_row, key, existing=None):
+    """Provenance for a value reused from the previous snapshot.
+
+    The FIELD's own provenance wins over the snapshot-level source label. The
+    original retrieval time is preserved too: a carried-forward value must not
+    look like it was collected during this run.
+    """
+    old = (existing or {}).get(key) or {}
+    source = old.get("source") or prev_row["source"]
+    date = old.get("data_date") or prev_row["data_date"]
+    return {
+        "source": source,
+        "source_url": old.get("source_url"),
+        "source_label": old.get("source_label") or "沿用上一次已核实值",
+        "data_date": date,
+        "retrieved_at": old.get("retrieved_at"),
+        "raw_value": old.get("raw_value"),
+        "unit": old.get("unit"),
+        "caliber": old.get("caliber"),
+        "status": "carried_forward",
+        "note": (old.get("note") or "") +
+                " 本次管理公司官网未披露该字段；沿用 %s 的 %s 已核实值，"
+                "未被当作最新采集数据" % (date, source),
+    }
+
+
+def _merge_values(result, prev_row, existing_meta=None):
+    """Fresh official values win; non-disclosed info fields keep the old value
+    with explicit carried-forward provenance; return fields stay NULL."""
+    prev = dict(prev_row) if prev_row else None
+    values, carried = {}, []
+    for key in SNAPSHOT_FIELDS:
+        fresh = result.values.get(key)
+        if fresh is not None:
+            values[key] = fresh
+        elif key in RETURN_FIELDS:
+            values[key] = None           # no reliable disclosure -> —
+        elif prev and prev.get(key) is not None:
+            values[key] = prev[key]
+            carried.append(key)
+        else:
+            values[key] = None
+    meta = {k: dict(v) for k, v in (result.field_meta or {}).items()}
+    if prev:
+        for key in carried:
+            meta[key] = _carry_meta(prev, key, existing_meta)
+    return values, meta, carried
+
+
+def _previous_allocations(con, snapshot_id):
+    return [dict(r) for r in con.execute(
+        "SELECT asset_class,percentage,color FROM allocations "
+        "WHERE snapshot_id=? ORDER BY sort_order,id", (snapshot_id,)
+    )]
+
+
+def _signature(values, allocation):
+    """Content fingerprint of the business data actually shown on the page.
+
+    V3.1 skipped writing whenever `data_date` was unchanged. That silently
+    discarded genuine same-day corrections published by an official site. A
+    changed value (or changed allocation) on the same valuation date IS new
+    official data and must be written — it is not a duplicate of an old row.
+    """
+    normalised = {}
+    for key in SNAPSHOT_FIELDS:
+        v = values.get(key)
+        if isinstance(v, (int, float)):
+            normalised[key] = round(float(v), 8)
+        else:
+            normalised[key] = None if v is None else str(v)
+    alloc = [(str(a.get("asset_class") or "").strip(),
+              round(float(a.get("percentage") or 0), 6))
+             for a in allocation]
+    return json.dumps({"values": normalised, "allocation": alloc},
+                      sort_keys=True, ensure_ascii=False)
+
+
+def _prev_signature(con, prev_row, allocation):
+    if not prev_row:
+        return None
+    p = dict(prev_row)
+    return _signature({k: p.get(k) for k in SNAPSHOT_FIELDS}, allocation)
+
+
+def _accessed_urls(code, result):
+    """Real URLs opened by the collector, taken from its own provenance."""
+    urls = {m.get("source_url") for m in (result.field_meta or {}).values()
+            if isinstance(m, dict) and m.get("source_url")}
+    urls.add(C.MANAGER_URLS.get(code, {}).get("fund_url", ""))
+    return sorted(u for u in urls if u)
+
+
+def _record_status(con, fund_id, *, run_id, stamp, status, reason, data_date,
+                   source, source_url, error, wrote, snapshot_id, nav_added):
+    """Per-fund collection truth. Read OK and DB write are separate clocks."""
+    row = con.execute(
+        "SELECT * FROM fund_collection_status WHERE fund_id=?", (fund_id,)
+    ).fetchone()
+    cur = dict(row) if row else {}
+    read_ok = status in ("updated", "unchanged")
+    failed = status == "failed"
+    fields = {
+        "last_attempt_at": stamp,
+        "last_attempt_status": status,
+        "last_attempt_run_id": run_id,
+        "last_success_at": stamp if read_ok else cur.get("last_success_at"),
+        "last_write_at": stamp if wrote else cur.get("last_write_at"),
+        "last_data_date": data_date if wrote else cur.get("last_data_date"),
+        "last_source": source if read_ok else cur.get("last_source"),
+        "last_source_url": source_url if read_ok else cur.get("last_source_url"),
+        "last_error": error,
+        "last_message": reason,
+        "written_snapshot_id": snapshot_id if snapshot_id else cur.get("written_snapshot_id"),
+        "written_nav_points": (cur.get("written_nav_points") or 0) + nav_added,
+        "total_attempts": (cur.get("total_attempts") or 0) + 1,
+        "total_successes": (cur.get("total_successes") or 0) + (1 if read_ok else 0),
+        "total_writes": (cur.get("total_writes") or 0) + (1 if wrote else 0),
+        "total_failures": (cur.get("total_failures") or 0) + (1 if failed else 0),
+    }
+    cols = list(fields)
+    con.execute(
+        "INSERT INTO fund_collection_status(fund_id," + ",".join(cols) + ") "
+        "VALUES(" + ",".join(["?"] * (len(cols) + 1)) + ") "
+        "ON CONFLICT(fund_id) DO UPDATE SET " +
+        ",".join(c + "=excluded." + c for c in cols),
+        (fund_id, *[fields[c] for c in cols]),
+    )
+
+
+def run_update(trigger: str = "manual") -> dict:
+    run_id = str(uuid.uuid4())
+    started = utcnow_iso()
+    with db() as con:
+        con.execute(
+            "INSERT INTO update_runs(id,started_at,finished_at,status,trigger,funds_ok,"
+            "funds_failed,message,details) VALUES(?,?,NULL,'running',?,0,0,'',?)",
+            (run_id, started, trigger, "[]"),
+        )
+        funds = list_funds(con)
+
+    log_line(f"update start trigger={trigger} funds={len(funds)}", run_id)
+    results = []
+    counts = {"updated": 0, "unchanged": 0, "not_published": 0, "failed": 0}
+
+    for fund in funds:
+        code = fund["code"]
+        entry = {
+            "code": code, "ok": False, "status": "", "reason": "",
+            "data_date": None, "source": "", "sources": [],
+            "new_snapshot": False, "db_written": False, "nav_added": 0,
+            "qc_flags": [], "carried_fields": [], "notes": [], "error": "",
+        }
+        result = None
+        try:
+            result = collect(code)
+            entry["data_date"] = result.data_date
+            entry["notes"] = result.notes
+            entry["source"] = result.source
+            entry["sources"] = _accessed_urls(code, result)
+            stamp = utcnow_iso()
+
+            with db() as con:
+                prev = con.execute(
+                    "SELECT * FROM snapshots WHERE fund_id=? "
+                    "ORDER BY data_date DESC,id DESC LIMIT 1", (fund["id"],)
+                ).fetchone()
+                prev_dict = dict(prev) if prev else None
+                existing_meta = {r["field_key"]: dict(r) for r in con.execute(
+                    "SELECT * FROM field_meta WHERE fund_id=?", (fund["id"],)
+                )}
+                values, meta, carried = _merge_values(result, prev_dict, existing_meta)
+                entry["carried_fields"] = carried
+
+                allocation = list(result.allocation or [])
+                prev_allocation = _previous_allocations(con, prev["id"]) if prev else []
+                if not allocation and prev:
+                    allocation = list(prev_allocation)
+                    meta["allocation"] = _carry_meta(prev_dict, "allocation", existing_meta)
+                flags = quality_check(values, allocation, prev_dict)
+                entry["qc_flags"] = flags
+
+                snapshot_id = None
+                nav_added = 0
+
+                if not result.data_date:
+                    # Official site was reachable but publishes no verifiable
+                    # valuation date. Write NOTHING — not even provenance.
+                    entry["status"] = "not_published"
+                    entry["reason"] = ("官网已访问，但尚未发布可核实的新估值日期；"
+                                       "未写入任何业务数据，保留上一次成功数据")
+                else:
+                    same_day = bool(prev and prev["data_date"] == result.data_date)
+                    changed = _signature(values, allocation) != _prev_signature(
+                        con, prev_dict, prev_allocation)
+                    want_snapshot = (not same_day) or changed or prev is None
+
+                    if want_snapshot:
+                        snapshot_id = insert_snapshot(
+                            con, fund["id"], values,
+                            data_date=result.data_date, source=result.source,
+                            origin="auto", retrieved_at=stamp, run_id=run_id,
+                            qc_flags=flags,
+                        )
+                        insert_allocations(con, snapshot_id, allocation)
+                        entry["new_snapshot"] = True
+
+                    # INSERT OR IGNORE: only genuinely new valuation dates count.
+                    # V3.5: TEFAS is the authoritative NAV source for all four
+                    # funds. Use the result's OWN source so provenance stays
+                    # honest ("TEFAS"), not a stale manager label. Older
+                    # manager-site unit-NAV rows were migrated to a separate
+                    # non-charted caliber in one go, so no date is duplicated.
+                    nav_src = result.source
+                    for point in result.nav:
+                        # uq_nav_fund_date is UNIQUE(fund_id, nav_date): a
+                        # previously stored date may carry a stale manager
+                        # label. Refresh provenance in place so TEFAS stays
+                        # the single honest source for every charted point.
+                        cur = con.execute(
+                            "UPDATE nav_history SET nav_value=?,source=?,origin=?,"
+                            "retrieved_at=?,caliber='unit_nav' "
+                            "WHERE fund_id=? AND nav_date=?",
+                            (point["value"], nav_src, "auto", stamp,
+                             fund["id"], point["date"]),
+                        )
+                        if cur.rowcount == 0:
+                            cur = con.execute(
+                                "INSERT INTO nav_history(fund_id,nav_date,nav_value,"
+                                "source,origin,retrieved_at,caliber) "
+                                "VALUES(?,?,?,?,?,?,'unit_nav')",
+                                (fund["id"], point["date"], point["value"], nav_src,
+                                 "auto", stamp),
+                            )
+                            nav_added += cur.rowcount
+                    entry["nav_added"] = nav_added
+
+                    wrote = bool(snapshot_id) or nav_added > 0
+                    entry["db_written"] = wrote
+                    if wrote:
+                        # Provenance is refreshed ONLY alongside real data.
+                        write_field_meta(con, fund["id"], meta, stamp)
+                        # A genuinely new snapshot may release unlocked manual
+                        # overrides; locked fields are never cleared.
+                        if snapshot_id:
+                            con.execute(
+                                "DELETE FROM overrides WHERE fund_id=? AND field_key NOT IN "
+                                "(SELECT field_key FROM field_locks WHERE fund_id=?)",
+                                (fund["id"], fund["id"]),
+                            )
+                        entry["status"] = "updated"
+                        if snapshot_id:
+                            basis = ("新估值日 " + result.data_date) if not same_day \
+                                else "官网同日数据修订"
+                            reason = "已写入新快照（" + basis + "）"
+                        else:
+                            reason = "已写入新增历史净值"
+                        if nav_added:
+                            reason += "；新增净值点 %d 个" % nav_added
+                        entry["reason"] = reason
+                    else:
+                        entry["status"] = "unchanged"
+                        entry["reason"] = ("本次采集成功，但官网数据未变化；"
+                                           "未重复写入旧数据，未推进更新时间")
+
+                entry["ok"] = entry["status"] in ("updated", "unchanged")
+                counts[entry["status"]] += 1
+                _record_status(
+                    con, fund["id"], run_id=run_id, stamp=stamp,
+                    status=entry["status"], reason=entry["reason"],
+                    data_date=result.data_date, source=result.source,
+                    source_url=", ".join(entry["sources"]),
+                    error=None, wrote=entry["db_written"],
+                    snapshot_id=snapshot_id, nav_added=nav_added,
+                )
+            log_line(f"{code}: {entry['status'].upper()} {entry['reason']} "
+                     f"db_written={entry['db_written']} nav+{nav_added} "
+                     f"carry={len(carried)} qc={len(flags)} "
+                     f"urls={len(entry['sources'])}", run_id)
+        except Exception as exc:                       # noqa: BLE001 - isolation by design
+            entry["status"] = "failed"
+            entry["error"] = f"{type(exc).__name__}: {exc}"
+            entry["reason"] = ("官网采集失败，未写入任何业务数据，保留上一次成功数据；"
+                               f"失败原因：{entry['error']}")
+            entry["source"] = result.source if result else C.MANAGER_URLS.get(code, {}).get("manager", "")
+            entry["sources"] = (entry["sources"] or
+                                [C.MANAGER_URLS.get(code, {}).get("fund_url", "")])
+            counts["failed"] += 1
+            try:
+                with db() as con:
+                    _record_status(
+                        con, fund["id"], run_id=run_id, stamp=utcnow_iso(),
+                        status="failed", reason=entry["reason"],
+                        data_date=None, source=entry["source"],
+                        source_url=C.MANAGER_URLS.get(code, {}).get("fund_url"),
+                        error=entry["error"], wrote=False,
+                        snapshot_id=None, nav_added=0,
+                    )
+            except Exception as log_exc:               # noqa: BLE001
+                log_line(f"{code}: STATUS RECORD FAILED {log_exc}", run_id)
+            log_line(f"{code}: FAILED {entry['error']}", run_id)
+        results.append(entry)
+
+    # V3.4: CBRT USD/TRY runs in the same schedule but is fully isolated —
+    # a central-bank outage never changes any fund's status.
+    fx_result = None
+    try:
+        from collectors import fx as fx_collector
+        fx_result = fx_collector.update()
+    except Exception as exc:                          # noqa: BLE001
+        fx_result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        log_line(f"fx: FAILED {fx_result['error']}", run_id)
+
+    finished = utcnow_iso()
+    written = counts["updated"]
+    ok = counts["updated"] + counts["unchanged"]
+    failed = counts["failed"]
+    not_published = counts["not_published"]
+
+    if failed and ok == 0 and written == 0:
+        status = "failed"
+    elif written > 0 and failed == 0:
+        status = "success"
+    elif written > 0:
+        status = "partial"
+    elif failed > 0:
+        status = "partial"
+    elif not_published and ok == 0:
+        status = "no_data"
+    else:
+        status = "unchanged"
+
+    message = (f"{written} 只写入新数据；{counts['unchanged']} 只采集成功但官方数据未变化；"
+               f"{not_published} 只官方尚未发布新数据；{failed} 只采集失败。"
+               "未取得新数据的基金保留上一次成功数据及其真实数据日期；"
+               + ("本次存在真实数据库写入，系统更新时间已推进。"
+                  if written else "本次无真实数据库写入，系统更新时间保持不变。"))
+    if fx_result:
+        message += ("　CBRT USD/TRY：" + (fx_result.get("message") or
+                                         fx_result.get("error") or "未取得"))
+    with db() as con:
+        con.execute(
+            "UPDATE update_runs SET finished_at=?,status=?,funds_ok=?,funds_failed=?,"
+            "message=?,details=? WHERE id=?",
+            (finished, status, ok, failed, message,
+             json.dumps({"results": results, "fx": fx_result,
+                         "funds_updated": written,
+                         "funds_unchanged": counts["unchanged"],
+                         "funds_not_published": not_published,
+                         "funds_failed": failed, "funds_written": written,
+                         "database_written": written > 0},
+                        ensure_ascii=False), run_id),
+        )
+        set_setting(con, "last_run_at", finished)
+        # V3.2 HARD RULE: the global success clock moves ONLY when a real
+        # collection, validation and database write completed in this run.
+        if written > 0:
+            set_setting(con, "last_success_at", finished)
+    log_line(f"update end status={status} ok={ok} written={written} "
+             f"unchanged={counts['unchanged']} not_published={not_published} "
+             f"failed={failed} clock_advanced={written > 0}", run_id)
+    return {
+        "run_id": run_id, "status": status, "funds_ok": ok, "funds_failed": failed,
+        "funds_not_published": not_published, "funds_unchanged": counts["unchanged"],
+        "funds_written": written, "database_written": written > 0,
+        "message": message, "results": results, "fx": fx_result,
+        "started_at": started, "finished_at": finished, "trigger": trigger,
+    }
+
+
+def api_status_report() -> dict:
+    """Honest, machine-readable description of every official source."""
+    return {
+        "checked_at": datetime.now(ZoneInfo(C.TIMEZONE)).isoformat(timespec="seconds"),
+        "timezone": C.TIMEZONE,
+        "managers": {
+            "RAA": {
+                "company": "Rota Portföy",
+                "url": C.MANAGER_URLS["RAA"]["fund_url"],
+                "status": "allocation_source",
+                "discloses": ["Asset Allocation (Chart.js labels/data)"],
+                "note": "V3.5: TEFAS is authoritative for all snapshot fields and "
+                        "NAV history; the manager site contributes asset allocation.",
+            },
+            "NGC": {
+                "company": "Anatolia Portföy",
+                "url": C.MANAGER_URLS["NGC"]["fund_url"],
+                "status": "allocation_source",
+                "discloses": ["FundDistribution (asset allocation)"],
+                "note": "V3.5: TEFAS is authoritative for all snapshot fields and "
+                        "NAV history; the manager site contributes asset allocation.",
+            },
+            "BRE": {
+                "company": "Atlas Portföy",
+                "url": C.MANAGER_URLS["BRE"]["fund_url"],
+                "status": "no_additional_data",
+                "discloses": [],
+                "note": "TEFAS supplies all fields incl. fund size, shares, investors, "
+                        "daily return and asset allocation is not published.",
+            },
+            "SSR": {
+                "company": "Astra Portföy / QInvest Portföy",
+                "url": C.MANAGER_URLS["SSR"]["fund_url"],
+                "status": "no_additional_data",
+                "discloses": [],
+                "note": "Manager site (now QInvest) has no SSR page, but TEFAS publishes "
+                        "all snapshot fields and genuine NAV history for SSR.",
+            },
+        },
+        "tefas": {
+            "status": "authoritative_source",
+            "official_api": "live_json_api",
+            "api_detail": "The Next.js SPA's own JSON API is LIVE: POST "
+                          "/api/funds/fonBilgiGetir (snapshot), "
+                          "fonFiyatBilgiGetir (genuine daily NAV), "
+                          "fonProfilDtyGetir (period returns). Reverse-engineered "
+                          "from the site's JS bundle; all four funds return data.",
+            "web_detail": "HTML page navigation is WAF-blocked (Request Rejected), "
+                          "but the JSON API is accessible with a desktop UA + "
+                          "Origin/Referer and verified TLS.",
+            "effect": "TEFAS is the authoritative source for all snapshot fields "
+                      "and unit-NAV history of RAA/NGC/BRE/SSR. Manager sites "
+                      "contribute asset allocation only. No third-party data.",
+        },
+        "kap": {"status": "entry_only",
+                "effect": "Per-fund or management-company KAP disclosure links; "
+                          "no automatic collection."},
+        "third_party_used": False,
+        "no_estimated_or_interpolated_values": True,
+    }

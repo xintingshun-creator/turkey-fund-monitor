@@ -1,0 +1,226 @@
+"""CBRT (Türkiye Cumhuriyet Merkez Bankası) official USD/TRY collector.
+
+Source of truth: https://www.tcmb.gov.tr/kurlar/today.xml (latest bulletin) and
+https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml (one XML per business day).
+
+Caliber rule (non-negotiable): the dashboard uses **Döviz Satış / ForexSelling**
+only. Banknote (efektif) rates, commercial-bank quotes and third-party
+mid-rates are never mixed in.
+
+Date rule: `rate_date` is the bulletin date printed inside the XML (Istanbul
+date). If CBRT has not published today's bulletin yet, the newest published
+business day is stored and shown — the Beijing calendar date is never used as
+the FX publication date.
+"""
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import config as C
+from app.db import db, utcnow_iso
+from collectors.base import CollectError, http_get, log_line
+
+CBRT_TODAY = "https://www.tcmb.gov.tr/kurlar/today.xml"
+CBRT_DAY = "https://www.tcmb.gov.tr/kurlar/{yyyymm}/{ddmmyyyy}.xml"
+ISTANBUL = ZoneInfo("Europe/Istanbul")
+SOURCE = "CBRT"
+CACHE_DIR = C.PROBE_DIR / "fx"
+
+
+def _cache_path(d: date):
+    return CACHE_DIR / f"{d.strftime('%Y%m%d')}.xml"
+
+
+def _fetch_day(d: date, use_cache: bool = True) -> str | None:
+    """Return the raw XML for one business day, or None when CBRT has no
+    bulletin for that date (weekend / public holiday)."""
+    path = _cache_path(d)
+    if use_cache and path.exists() and path.stat().st_size > 200:
+        return path.read_text(encoding="utf-8")
+    url = CBRT_DAY.format(yyyymm=d.strftime("%Y%m"), ddmmyyyy=d.strftime("%d%m%Y"))
+    try:
+        # retries=1: a missing day is a weekend/holiday, not a transient error,
+        # so it must fail fast instead of backing off three times.
+        raw = http_get(url, timeout=12, retries=1)
+    except CollectError:
+        return None                       # 404 = no bulletin that day
+    if "Tarih_Date" not in raw:
+        return None
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(raw, encoding="utf-8")
+    return raw
+
+
+def _parse(raw: str) -> dict | None:
+    try:
+        root = ET.fromstring(raw.encode("utf-8"))
+    except ET.ParseError:
+        return None
+    if root.tag != "Tarih_Date":
+        return None
+    mdy = (root.get("Date") or "").strip()          # MM/DD/YYYY
+    try:
+        month, day, year = (int(x) for x in mdy.split("/"))
+        rate_date = date(year, month, day)
+    except (ValueError, TypeError):
+        return None
+    for cur in root.findall("Currency"):
+        if (cur.get("Kod") or cur.get("CurrencyCode")) != "USD":
+            continue
+        sell = (cur.findtext("ForexSelling") or "").strip()
+        buy = (cur.findtext("ForexBuying") or "").strip()
+        unit = (cur.findtext("Unit") or "1").strip()
+        if not sell:
+            return None
+        return {
+            "rate_date": rate_date.isoformat(),
+            "usd_sell": float(sell.replace(",", ".")),
+            "usd_buy": float(buy.replace(",", ".")) if buy else None,
+            "unit": int(unit or 1),
+            "bulletin_no": (root.get("Bulten_No") or "").strip() or None,
+        }
+    return None
+
+
+def _store(rows: list[dict]) -> int:
+    if not rows:
+        return 0
+    now = utcnow_iso()
+    inserted = 0
+    with db() as con:
+        for r in rows:
+            cur = con.execute(
+                "INSERT INTO fx_rates(rate_date,usd_sell,usd_buy,unit,bulletin_no,"
+                "source,source_url,retrieved_at) VALUES(?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(rate_date) DO UPDATE SET "
+                "usd_sell=excluded.usd_sell, usd_buy=excluded.usd_buy, "
+                "unit=excluded.unit, bulletin_no=excluded.bulletin_no, "
+                "retrieved_at=excluded.retrieved_at "
+                "WHERE fx_rates.usd_sell<>excluded.usd_sell",
+                (r["rate_date"], r["usd_sell"], r["usd_buy"], r["unit"],
+                 r["bulletin_no"], SOURCE,
+                 CBRT_DAY.format(yyyymm=r["rate_date"][:7].replace("-", ""),
+                                 ddmmyyyy=r["rate_date"][8:10] + r["rate_date"][5:7]
+                                 + r["rate_date"][:4]),
+                 now),
+            )
+            inserted += cur.rowcount
+    return inserted
+
+
+def _business_days(start: date, end: date):
+    d = start
+    while d <= end:
+        if d.weekday() < 5:
+            yield d
+        d += timedelta(days=1)
+
+
+def update(days_back: int = 120, max_requests: int = 130) -> dict:
+    """Fetch every missing business-day bulletin, newest last.
+
+    Incremental by design: after the first backfill only the days that are not
+    yet in `fx_rates` are requested, so a 30-minute schedule costs 1-2 HTTP
+    calls per run instead of 400.
+    """
+    today_ist = datetime.now(ISTANBUL).date()
+    with db() as con:
+        last = con.execute("SELECT MAX(rate_date) m FROM fx_rates").fetchone()["m"]
+    if last:
+        start = date.fromisoformat(last) + timedelta(days=1)
+    else:
+        start = today_ist - timedelta(days=days_back)
+    if start > today_ist:
+        start = today_ist
+
+    days = list(_business_days(start, today_ist))[:max_requests]
+    rows, missing = [], []
+
+    def _one(d):
+        raw = _fetch_day(d)
+        if raw is None:
+            return d, None
+        return d, _parse(raw)
+
+    # Six parallel readers: one year of daily bulletins in ~30s instead of
+    # ~15 minutes of sequential 404 back-offs. Still gentle on the server.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for d, parsed in pool.map(_one, days):
+            if parsed:
+                rows.append(parsed)
+            else:
+                missing.append(d.isoformat())
+    requested = len(days)
+
+    # Always refresh today's bulletin: CBRT publishes in the afternoon, so the
+    # newest business day may already be cached with an older value.
+    today_raw = None
+    try:
+        today_raw = http_get(CBRT_TODAY, timeout=15, retries=2)
+    except CollectError as exc:
+        log_line(f"fx: today.xml unavailable ({exc})")
+    if today_raw:
+        parsed = _parse(today_raw)
+        if parsed and parsed["rate_date"] not in {r["rate_date"] for r in rows}:
+            rows.append(parsed)
+            _cache_path(date.fromisoformat(parsed["rate_date"])).write_text(
+                today_raw, encoding="utf-8")
+
+    inserted = _store(rows)
+
+    with db() as con:
+        latest = con.execute(
+            "SELECT * FROM fx_rates ORDER BY rate_date DESC LIMIT 2").fetchall()
+    latest = [dict(r) for r in latest]
+    change = None
+    if len(latest) == 2 and latest[1]["usd_sell"]:
+        change = (latest[0]["usd_sell"] / latest[1]["usd_sell"] - 1) * 100
+    result = {
+        "ok": bool(latest),
+        "requested": requested,
+        "inserted": inserted,
+        "latest_date": latest[0]["rate_date"] if latest else None,
+        "latest_rate": latest[0]["usd_sell"] if latest else None,
+        "prev_date": latest[1]["rate_date"] if len(latest) == 2 else None,
+        "prev_rate": latest[1]["usd_sell"] if len(latest) == 2 else None,
+        "change_pct": change,
+        "no_bulletin_days": len(missing),
+        "source": SOURCE,
+        "message": (f"CBRT USD/TRY 卖出价 {latest[0]['usd_sell']:.4f} "
+                    f"（{latest[0]['rate_date']} 公报），本次新增 {inserted} 个交易日"
+                    if latest else "CBRT 汇率暂不可用"),
+    }
+    log_line("fx: " + result["message"])
+    return result
+
+
+def backfill(days_back: int = 420) -> dict:
+    """One-off gap filler: fetch every business day in the window that is not
+    yet stored (holidays are simply absent and stay absent)."""
+    today_ist = datetime.now(ISTANBUL).date()
+    start = today_ist - timedelta(days=days_back)
+    with db() as con:
+        have = {r["rate_date"] for r in
+                con.execute("SELECT rate_date FROM fx_rates WHERE rate_date>=?",
+                            (start.isoformat(),))}
+    days = [d for d in _business_days(start, today_ist) if d.isoformat() not in have]
+
+    def _one(d):
+        raw = _fetch_day(d)
+        return (d, _parse(raw) if raw else None)
+
+    rows = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for _d, parsed in pool.map(_one, days):
+            if parsed:
+                rows.append(parsed)
+    inserted = _store(rows)
+    return {"requested": len(days), "inserted": inserted,
+            "latest": max((r["rate_date"] for r in rows), default=None)}
+
+
+if __name__ == "__main__":
+    print(update())

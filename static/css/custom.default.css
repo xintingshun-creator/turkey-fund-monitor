@@ -1,0 +1,111 @@
+/* ===========================================================================
+   Turkey Fund Monitor V3.1  —  页面设计可编辑区
+   YOUR PAGE DESIGN FILE  ·  双击桌面上的「页面设计_可编辑.css」修改本文件
+   ===========================================================================
+
+   这个文件在 app.css 之后加载，所以这里写的任何规则都会覆盖默认样式。
+   改数据请用「数据管理」页面；改页面的外观、颜色、字体、间距请改这里。
+
+   使用方法
+   --------
+   1. 用文本编辑器打开桌面上「页面设计_可编辑.css」
+   2. 修改下面第 1 区的颜色值，或取消第 2 区示例规则的注释
+   3. 双击桌面「应用我的页面设计.command」
+      → 自动同步到项目、刷新浏览器即可预览（V3.3 无离线快照）
+   4. 想还原：双击「恢复默认设计.command」
+
+   提示：CSS 颜色用 #RRGGBB；注释用  * 单行；每行规则以分号 ; 结尾。
+        不确定时只改颜色，最安全。
+   =========================================================================== */
+
+
+/* ---------------------------------------------------------------------------
+   1. 整站配色（改这里最有效）
+   --------------------------------------------------------------------------- */
+:root{
+  --bg:            #ffffff;   /* 页面底色 */
+  --ink:           #12305b;   /* 主文字 / 深蓝 */
+  --ink-strong:    #0d234a;   /* 标题与重点数字 */
+  --ink-soft:      #2c4a75;   /* 次级文字 */
+  --muted:         #64758c;   /* 辅助说明 */
+  --faint:         #93a2b5;   /* 最浅的小字 */
+  --line:          #dce5f0;   /* 分隔线 */
+  --line-soft:     #eaf0f7;   /* 浅分隔线 */
+  --card:          #f4f7fb;   /* 浅蓝灰卡片 / 模块底色 */
+  --card-alt:      #f9fbfe;   /* 更浅的底色 */
+  --pos:           #12305b;   /* 正收益 */
+  --neg:           #9c443e;   /* 负收益 */
+  --na:            #a2b0c1;   /* 无数据 — 的颜色 */
+  --radius:        2px;       /* 圆角，建议 0–4px，保持克制 */
+}
+
+/* 字体：想换成衬线体可改为 "Georgia","Songti SC",serif */
+body{
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter",
+               "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+}
+
+
+/* ---------------------------------------------------------------------------
+   2. 版式与布局示例（默认全部注释掉；删掉前后的注释即可生效）
+   --------------------------------------------------------------------------- */
+
+/* 页面左右留白与最大宽度
+.wrap{ max-width: 1440px; padding: 0 48px; }
+*/
+
+/* 顶部标题栏高度 */
+/* .header-inner{ min-height: 78px; } */
+
+/* 系统名称与中文副标题
+.brand-line1{ font-size: 16px; font-weight: 650; }
+.brand-line1 span{ font-size: 13px; font-weight: 400; }
+*/
+
+/* 右上角北京时间
+.hm-today{ font-size: 13px; letter-spacing: 0.06em; }
+*/
+
+/* 总览页四张卡片：列数、间距、内边距、底色
+.fund-grid{ grid-template-columns: repeat(4, minmax(0,1fr)); gap: 18px; }
+.fund-grid-overview{ margin: 34px 0 0; }
+.fund-card{ padding: 20px 20px 16px; background: var(--card); border: 1px solid var(--line); }
+.fund-card:hover{ background: #f0f5fb; }
+*/
+
+/* 卡片里的基金代码与净值数字
+.fc-code{ font-size: 24px; }
+.fc-price{ font-size: 23px; }
+*/
+
+/* 详情页三个模块的宽度比例（左 / 中 / 右）
+.detail-grid{ grid-template-columns: minmax(0,0.98fr) minmax(0,2fr) minmax(0,1.2fr); }
+*/
+
+/* 模块标题
+.ph-title{ font-size: 15px; }
+.ph-cn{ font-size: 11px; }
+*/
+
+/* 环形图尺寸（改这里时 SVG 的 viewBox 会自动缩放）
+.donut-wrap, .donut-wrap svg{ width: 214px; height: 214px; }
+*/
+
+/* 官方数据入口区域
+.ob-grid{ grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; }
+.ob-v a{ font-size: 11.5px; }
+*/
+
+/* 页脚管理入口（监控页唯一的辅助链接）
+.app-footer{ margin-top: 40px; padding: 16px 0 30px; }
+*/
+
+
+/* ---------------------------------------------------------------------------
+   3. 自由发挥区：可以直接写自己的 CSS 规则，例如
+   --------------------------------------------------------------------------- */
+
+/* .fund-card{ border-left: 2px solid var(--ink); } */
+/* .dh-code{ font-size: 44px; letter-spacing: -0.04em; } */
+/* .ret-card{ min-height: 118px; } */

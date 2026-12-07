@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turkey Fund Monitor | 土耳其重点基金监测</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/custom.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="wrap header-inner">
+    <div class="brand">
+      <div class="brand-line1">Turkey Fund Monitor <span>土耳其重点基金监测</span></div>
+    </div>
+    <div class="global-clock" id="globalClock" role="timer" aria-label="北京时间">
+      <svg class="gc-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.4"/>
+        <path d="M12 6.8V12l3.4 2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="gc-body">
+        <div class="gc-date num" id="gcDate">—</div>
+        <div class="gc-sub"><span id="gcWeekday">—</span><span class="gc-sep"></span><span class="gc-tz">BEIJING · UTC+8</span></div>
+      </div>
+      <div class="gc-time num" id="gcTime">--:--:--</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <noscript><div class="conn-error"><div class="ce-k">JAVASCRIPT REQUIRED</div>
+    <div class="ce-title">请启用 JavaScript 以通过本地服务读取数据库</div></div></noscript>
+  <section id="viewOverview"></section>
+  <section id="viewDetail" class="hidden"></section>
+</main>
+
+<footer class="app-footer wrap">
+  <div class="ft-l"><a href="/admin">Data Management / 数据管理</a></div>
+</footer>
+
+<!-- V3.3: no embedded data, no fetch shim. All values arrive via real HTTP. -->
+<script src="/static/js/app.js"></script>
+</body>
+</html>

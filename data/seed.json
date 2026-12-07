@@ -1,0 +1,62 @@
+{
+  "_comment": "Initialisation snapshot. Every value below was actually read from the official pages on 2026-12-01 (TEFAS detail pages via a rendering fetch; Rota Portfoy page via direct HTTP). It is labelled origin=seed / manually verified: it is NOT a fabricated sample and NOT the output of an automatic collector. From this point on, data is maintained by collectors, imports and the Data Management page.",
+  "retrieved_at": "2026-12-01T12:30:00+08:00",
+  "funds": [
+    {
+      "code": "NGC", "name": "MG 港湾", "display_order": 1,
+      "primary_source": "tefas", "nav_source": "tefas",
+      "data_date": "2026-11-30", "source": "TEFAS",
+      "last_price": 1211.98973, "shares": 324477,
+      "total_value": 393262791.68, "investors": 16,
+      "market_share": 0.05, "category_degree": "188/335",
+      "daily_return": -0.0002, "monthly_return": 2.1336,
+      "ytd_return": null, "yearly_return": 0.0,
+      "allocation": [
+        {"asset_class": "Investment Funds Participation Share", "percentage": 100.00, "color": "#a6813f"}
+      ]
+    },
+    {
+      "code": "BRE", "name": "帕莎", "display_order": 2,
+      "primary_source": "tefas", "nav_source": "tefas",
+      "data_date": "2026-11-30", "source": "TEFAS",
+      "last_price": 2.072463, "shares": 747915008,
+      "total_value": 1550025973.69, "investors": 66,
+      "market_share": 0.21, "category_degree": "19/335",
+      "daily_return": -0.0061, "monthly_return": 0.2123,
+      "ytd_return": null, "yearly_return": 61.8222,
+      "allocation": [
+        {"asset_class": "Real Estate Investments", "percentage": 99.51, "color": "#4a7bb5"},
+        {"asset_class": "Investment Funds Participation Share", "percentage": 0.25, "color": "#a6813f"},
+        {"asset_class": "Deposit Account (Turkish Lira)", "percentage": 0.24, "color": "#93a9c0"}
+      ]
+    },
+    {
+      "code": "SSR", "name": "STAG（VC）", "display_order": 3,
+      "primary_source": "tefas", "nav_source": "tefas",
+      "data_date": "2026-11-30", "source": "TEFAS",
+      "last_price": 1.102258, "shares": 277812418,
+      "total_value": 306220930.54, "investors": 12,
+      "market_share": 0.04, "category_degree": "-/593",
+      "daily_return": 0.0466, "monthly_return": 1.8984,
+      "ytd_return": null, "yearly_return": null,
+      "allocation": [
+        {"asset_class": "Investment Funds Participation Share", "percentage": 100.00, "color": "#a6813f"}
+      ]
+    },
+    {
+      "code": "RAA", "name": "欧亚大陆1号", "display_order": 4,
+      "primary_source": "rota", "nav_source": "rota",
+      "data_date": "2026-11-30", "source": "Rota Portfoy",
+      "last_price": 36.682046, "shares": 33271032,
+      "total_value": 1220449513.47, "investors": 63,
+      "market_share": 0.17, "category_degree": "71/335",
+      "daily_return": 0.12, "monthly_return": 1.47,
+      "ytd_return": 24.40, "yearly_return": 28.08,
+      "allocation": [
+        {"asset_class": "Real Estate Investments", "percentage": 40.48, "color": "#4a7bb5"},
+        {"asset_class": "Private Sector Lease Certificates", "percentage": 38.19, "color": "#1b3a6b"},
+        {"asset_class": "Investment Fund Participation Units", "percentage": 21.33, "color": "#a6813f"}
+      ]
+    }
+  ]
+}
