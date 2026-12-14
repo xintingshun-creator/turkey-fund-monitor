@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import config as C
 from app.store import to_float
@@ -421,6 +421,52 @@ def fetch_snapshot(code: str) -> CollectResult:
             values[field_key] = None
             meta[field_key] = _meta(field_key, None, None, U_PCT, "TEFAS 周期收益不可用",
                                     TEFAS_API + "/fonProfilDtyGetir", "unavailable")
+
+    # TEFAS returns fonTurGetiri = 0 (or null) for VC funds and for periods the
+    # fund's history does not cover. Printing 0,00% would be a fabricated
+    # number. So each period return is re-derived from the SAME official NAV
+    # series whenever the official figure is 0/absent AND the series really
+    # reaches back to the period start; otherwise it is marked undisclosed (—).
+    if nav:
+        series = sorted((p["date"], p["value"]) for p in nav)
+        first_nav, last_nav = series[0][0], series[-1][0]
+        last_val = series[-1][1]
+        d_last = datetime.strptime(last_nav, "%Y-%m-%d").date()
+        bounds = {
+            "monthly_return": (d_last - timedelta(days=30)).isoformat(),
+            "ytd_return": datetime(d_last.year, 1, 1).date().isoformat(),
+            "yearly_return": (d_last - timedelta(days=365)).isoformat(),
+        }
+        labels = {"monthly_return": "Son 1 Ay Getirisi",
+                  "ytd_return": "Yılbaşından İtibaren Getiri",
+                  "yearly_return": "Son 1 Yıl Getirisi"}
+        for key, start in bounds.items():
+            v = values.get(key)
+            if v is not None and abs(v) >= 1e-9:
+                continue                      # real official figure -> keep
+            base = None
+            if first_nav <= start:
+                base = next((val for d, val in reversed(series) if d <= start), None)
+            if base and base > 0 and last_val > 0:
+                derived = (last_val / base - 1) * 100
+                if v is not None and abs(derived) < 0.05:
+                    continue                  # genuinely flat; official 0 is real
+                values[key] = derived
+                meta[key] = _meta(
+                    labels[key], last_date, derived, U_PCT,
+                    "TEFAS fonTurGetiri 对该基金返回占位值 %s；改用 TEFAS 官方历史"
+                    "单位净值推导（%s 收盘 %s → %s 收盘 %s），与日收益同源同法"
+                    % (v if v is not None else "空", start, base, last_nav, last_val),
+                    TEFAS_API + "/fonFiyatBilgiGetir", "ok",
+                )
+            else:
+                values[key] = None
+                meta[key] = _meta(
+                    labels[key], last_date, 0, U_PCT,
+                    "TEFAS 对该周期返回占位值 0；官方净值序列自 %s 起，"
+                    "未覆盖 %s 以来的区间，按未披露处理" % (first_nav, start),
+                    TEFAS_API + "/fonProfilDtyGetir", "not_disclosed",
+                )
 
     # V3.6: TEFAS official asset allocation (finally available for all four).
     allocation = []
