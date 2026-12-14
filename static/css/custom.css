@@ -1207,7 +1207,10 @@ body.page-monitor main.wrap{
   max-width:1536px;                        /* 1440 content + 2 × 48 gutter */
   margin:0 auto;
   height:100dvh;
-  padding:clamp(28px,3.2vh,36px) clamp(46px,3.1vw,48px);
+  /* Slightly wider side gutter than before: the nine cards give back ~8px of
+     width so the page reads a little more open, and the two market entries
+     always sit inside the same optical column as the grid. */
+  padding:clamp(26px,3vh,34px) clamp(48px,3.4vw,56px);
   display:flex;flex-direction:column;
 }
 body.page-monitor main.wrap #viewOverview{
@@ -1219,6 +1222,11 @@ body.page-monitor main.wrap #viewOverview{
   position:relative;
   flex:1;min-height:0;min-width:0;width:100%;
   display:flex;flex-direction:column;
+  /* Reserved strip at the top for the two market entries. It is part of the
+     page column, not an overlay: the grid starts BELOW it, so an entry can
+     never sit on top of a fund card. The strip costs 34px of grid height,
+     which the rows absorb (they are 1fr each). */
+  padding-top:34px;
 }
 
 /* ---- 12.3 the 3×3 grid: full width, always. Never yields space. ---------- */
@@ -1228,7 +1236,7 @@ body.page-monitor main.wrap #viewOverview{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr))!important;
   grid-template-rows:repeat(3,minmax(0,1fr));
-  gap:clamp(12px,1vw,16px);
+  gap:clamp(11px,.85vw,14px);
   align-content:stretch;
   padding:0;
   margin:0;
@@ -1239,7 +1247,7 @@ body.page-monitor main.wrap #viewOverview{
   position:relative;
   display:flex;flex-direction:column;
   height:100%;min-height:0;min-width:0;
-  padding:clamp(11px,1.5vh,18px) clamp(16px,1.4vw,22px);
+  padding:clamp(10px,1.3vh,16px) clamp(15px,1.3vw,20px);
   /* V2: reuse the EXACT same paper resource as the page body / detail pages —
      the same original.webp texture, the same multiply blend. Only the tint is
      a touch lighter so the card reads as a sheet resting on the desk, never
@@ -1541,7 +1549,7 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
     height:auto;min-height:100dvh;
     padding:24px 24px 72px;display:block;max-width:none;
   }
-  .fund-home{display:block;}
+  .fund-home{display:block;padding-top:0;}
   .fund-grid.fund-grid-home{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
     grid-template-rows:none!important;
@@ -1597,9 +1605,13 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
    ========================================================================== */
 
 /* ---- 13.1 the two text entries ------------------------------------------- */
+/* Anchored to the grid's own top-right corner (not the viewport) and living
+   inside the 34px strip reserved by .fund-home, so they line up with the
+   cards at every width and can never overlap one. */
 .fund-home .fh-head{
-  position:fixed;top:clamp(16px,2.2vh,26px);right:clamp(46px,3.1vw,48px);
-  z-index:70;margin:0;padding:0;height:auto;border:0;line-height:1.4;
+  position:absolute;top:0;right:0;
+  height:34px;display:flex;align-items:center;justify-content:flex-end;
+  z-index:70;margin:0;padding:0;border:0;line-height:1.4;
 }
 .info-entries{
   display:flex;align-items:center;gap:9px;
