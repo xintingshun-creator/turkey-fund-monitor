@@ -5,7 +5,7 @@ import io
 import json
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
@@ -26,6 +26,16 @@ _update_lock = threading.Lock()
 @app.before_request
 def _mark_request():
     g._t0 = time.perf_counter()
+    # Vercel runs read-only: the filesystem cannot be written and the committed
+    # SQLite file is opened immutable. Refuse every mutating request with a
+    # clear 405 instead of letting it crash on a read-only DB. OPTIONS is kept
+    # for CORS preflight; data updates happen in GitHub Actions, not here.
+    if C.READ_ONLY and request.method not in ("GET", "HEAD", "OPTIONS"):
+        return jsonify({
+            "ok": False,
+            "error": "read_only_deployment",
+            "message": "线上为只读展示环境；数据由云端定时任务自动更新。",
+        }), 405
 
 
 @app.after_request
@@ -64,26 +74,93 @@ def fail(exc, code=400):
     return jsonify({"ok": False, "error": f"{type(exc).__name__}: {exc}"}), code
 
 
-def readonly_guard():
-    """Vercel has a read-only, ephemeral filesystem. Writes are performed by
-    GitHub Actions off-platform, so mutating endpoints are disabled here."""
-    if C.READ_ONLY:
-        return jsonify({
-            "ok": False,
-            "error": "READ_ONLY_MODE: 此部署为只读模式，数据更新由 GitHub Actions 定时任务完成。"
-        }), 405
-    return None
-
-
 # ------------------------------------------------------------- pages -----
 @app.get("/")
+def page_brand():
+    """Quiet Botanical brand entrance; the fund monitor now lives at /monitor."""
+    return render_template("brand.html")
+
+
+@app.get("/monitor")
 def page_index():
+    """Market Overview — brand mark, FX, weekly brief and the Fund Universe entry."""
+    return render_template("index.html")
+
+
+@app.get("/funds")
+def page_funds():
+    """Fund Universe — all monitored funds in one independent grid.
+    Shares index.html/app.js with /monitor; the JS picks the view by path."""
     return render_template("index.html")
 
 
 @app.get("/admin")
 def page_admin():
     return render_template("admin.html")
+
+
+# ------------------------------------------------- news test (read-only) -----
+# Independent test surface. It reads a JSON file produced by
+# scripts/news_collect_test.py and never touches the fund database, the
+# scheduled pipeline or any existing page.
+NEWS_TEST_PATH = C.DATA_DIR / "news_test.json"
+
+
+def _load_news_test() -> dict:
+    empty = {"state": "not_run", "generated_at": None, "stats": {},
+             "sources": [], "items": []}
+    try:
+        data = json.loads(NEWS_TEST_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return empty
+    except (OSError, ValueError) as exc:
+        return {**empty, "state": "error", "error": f"{type(exc).__name__}: {exc}"}
+    data.setdefault("sources", [])
+    data.setdefault("items", [])
+    data.setdefault("stats", {})
+    return data
+
+
+@app.get("/news-test")
+def page_news_test():
+    return render_template("news_test.html", news=_load_news_test())
+
+
+@app.get("/api/news/test")
+def api_news_test():
+    return jsonify(_load_news_test())
+
+
+@app.get("/api/news/brief")
+def api_news_brief():
+    """Daily 4-item brief, read from the persisted news database.
+
+    V2: news is collected by the scheduler into SQLite (see
+    collectors/news_store.py). Every item carries the ORIGINAL publication
+    date, the media source and its real link. The response also exposes the
+    last collection time and state so the UI can tell fresh data from stale.
+    No collection happens here — this endpoint is strictly read-only.
+    """
+    limit = max(1, min(int(request.args.get("limit", 4)), 12))
+    from collectors.news_store import load_brief
+    data = load_brief(limit)
+    return ok({
+        "available": data["available"],
+        "items": [{
+            "title": i["title"],
+            "source": i["source"],
+            "date": i["date"],              # original source publication date
+            "link": i["link"],
+            "category": i["category"],
+            "importance": i["importance"],
+            "fetched_at": i["fetched_at"],  # when WE collected it (UTC)
+        } for i in data["items"]],
+        "total": len(data["items"]),
+        "last_collected_at": data["last_collected_at"],
+        "last_state": data["last_state"],
+        "source_count": data["source_count"],
+        "timezone": C.COLLECT_TZ,
+    })
 
 
 # --------------------------------------------------------- monitoring -----
@@ -104,15 +181,11 @@ def api_health():
         "access_log": str(C.ACCESS_LOG),
         "layers": {
             "frontend": "templates/ + static/ served by Flask; fetch('/api/*') only",
-            "backend": "app/web.py (Flask serverless) — read-only on Vercel" if C.READ_ONLY
-                       else "app/web.py (Flask, local)",
-            "database": "committed SQLite, read-only" if C.READ_ONLY
-                        else "SQLite, read/write locally",
-            "collectors": "collectors/tefas_api.py + fx.py — TEFAS / CBRT official",
-            "scheduler": "GitHub Actions (off-platform update + commit)" if C.READ_ONLY
-                         else "app/scheduler.py (local, while run.py is alive)",
+            "backend": "app/web.py (Flask, 127.0.0.1)",
+            "database": "SQLite, read-only from the API",
+            "collectors": "collectors/managers.py — four official management sites",
+            "scheduler": "app/scheduler.py + scripts/install_scheduler.py",
         },
-        "read_only": C.READ_ONLY,
         "offline_snapshot": False,
         "embedded_data": False,
         "counts": counts,
@@ -145,9 +218,6 @@ def api_fx():
 
 @app.post("/api/fx/refresh")
 def api_fx_refresh():
-    guard = readonly_guard()
-    if guard:
-        return guard
     from collectors import fx as fx_collector
     try:
         return ok({"result": fx_collector.update(days_back=30)})
@@ -179,9 +249,6 @@ def api_admin_state():
 
 @app.put("/api/admin/fields")
 def api_set_field():
-    guard = readonly_guard()
-    if guard:
-        return guard
     body = request.get_json(force=True) or {}
     try:
         store.set_manual_field(body["code"], body["field"], body.get("value"),
@@ -193,9 +260,6 @@ def api_set_field():
 
 @app.put("/api/admin/allocation")
 def api_set_allocation():
-    guard = readonly_guard()
-    if guard:
-        return guard
     body = request.get_json(force=True) or {}
     try:
         store.set_manual_field(body["code"], "allocation", body.get("rows", []),
@@ -207,9 +271,6 @@ def api_set_allocation():
 
 @app.put("/api/admin/locks")
 def api_set_lock():
-    guard = readonly_guard()
-    if guard:
-        return guard
     body = request.get_json(force=True) or {}
     try:
         store.set_lock(body["code"], body["field"], bool(body["locked"]))
@@ -235,9 +296,6 @@ def api_runs():
 
 @app.post("/api/admin/update")
 def api_update():
-    guard = readonly_guard()
-    if guard:
-        return guard
     if not _update_lock.acquire(blocking=False):
         return ok({"started": False, "message": "已有更新任务正在运行"})
     sync = request.args.get("sync") == "1"
@@ -260,9 +318,6 @@ def api_update():
 
 @app.post("/api/admin/import")
 def api_import():
-    guard = readonly_guard()
-    if guard:
-        return guard
     try:
         upload = request.files.get("file")
         if not upload:

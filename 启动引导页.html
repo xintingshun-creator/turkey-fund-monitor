@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turkey Fund Monitor · 请先启动本地服务</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:#12305b;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;
+       -webkit-font-smoothing:antialiased;line-height:1.7}
+  .wrap{max-width:820px;margin:0 auto;padding:0 32px}
+  header{border-bottom:1px solid #e6edf5;padding:26px 0}
+  h1{font-size:20px;font-weight:650;letter-spacing:-.02em;margin:0}
+  h1 span{font-size:12px;color:#64758c;font-weight:400;margin-left:12px;letter-spacing:.02em}
+  .lead{font-size:13px;color:#64758c;margin:34px 0 8px}
+  .big{font-size:17px;font-weight:600;color:#0d234a;margin:0 0 22px}
+  .box{background:#f4f7fb;border:1px solid #e6edf5;border-radius:2px;padding:20px 22px;margin:0 0 22px}
+  .k{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#93a2b5;margin:0 0 8px}
+  a.url{font-size:16px;font-weight:600;color:#12305b;text-decoration:none;border-bottom:1px solid #12305b;padding-bottom:2px}
+  a.url:hover{color:#1b3a6b}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#fff;border:1px solid #e6edf5;
+       padding:2px 6px;border-radius:2px;color:#0d234a}
+  ol{margin:8px 0 0;padding-left:20px;font-size:12.5px;color:#3b4d66}
+  ol li{margin:5px 0}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+  td{padding:7px 0;border-bottom:1px solid #e6edf5;color:#3b4d66}
+  td:first-child{width:150px;color:#64758c}
+  .note{font-size:11.5px;color:#93a2b5;border-top:1px solid #e6edf5;margin-top:36px;padding:16px 0 40px}
+  .warn{color:#8a5a2b}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Turkey Fund Monitor <span>土耳其重点基金监测 · V3.3</span></h1></div></header>
+<div class="wrap">
+
+  <p class="lead">这个页面不是数据页面</p>
+  <p class="big">本文件不包含任何基金净值、规模、收益率或历史净值数据。</p>
+
+  <div class="box">
+    <div class="k">如何查看实时数据</div>
+    <p style="margin:0 0 14px;font-size:13px;color:#3b4d66">
+      双击桌面上的 <code>启动基金监控系统.command</code>，或在项目目录执行
+      <code>python run.py</code>，然后在浏览器打开：
+    </p>
+    <a class="url" href="http://127.0.0.1:8000/">http://127.0.0.1:8000/</a>
+  </div>
+
+  <div class="box">
+    <div class="k">系统的五层结构（必须全部运行）</div>
+    <table>
+      <tr><td>前端页面</td><td>由本地服务提供，通过真实 HTTP 请求 <code>/api/*</code> 取数</td></tr>
+      <tr><td>Python 后端</td><td>Flask，<code>run.py</code>，仅监听 127.0.0.1</td></tr>
+      <tr><td>SQLite 数据库</td><td><code>data/monitor.db</code>，只读已采集的真实数据</td></tr>
+      <tr><td>官网采集程序</td><td><code>collectors/managers.py</code>，四家管理公司独立采集器</td></tr>
+      <tr><td>定时任务</td><td><code>app/scheduler.py</code> / <code>scripts/install_scheduler.py</code></td></tr>
+    </table>
+  </div>
+
+  <div class="box">
+    <div class="k">常用命令</div>
+    <ol>
+      <li>启动服务：<code>python run.py</code></li>
+      <li>立即采集一次：<code>python scripts/update_once.py</code></li>
+      <li>查看数据库验收报告：<code>python scripts/verify_collection.py</code></li>
+      <li>生成官网逐字段核对报告：<code>python scripts/reconcile.py</code></li>
+      <li>安装每日 23:00 自动采集：<code>python scripts/install_scheduler.py</code></li>
+    </ol>
+  </div>
+
+  <p class="note">
+    <span class="warn">如果服务没有启动，页面将无法打开或显示「无法连接后端」。</span>
+    这是预期行为：V3.3 已彻底移除离线数据快照与模拟接口函数，
+    系统不会在没有后台的情况下用旧数据冒充实时数据。
+    所有系统时间均为北京时间 UTC+8。
+  </p>
+
+</div>
+</body>
+</html>

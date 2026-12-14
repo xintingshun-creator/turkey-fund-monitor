@@ -1,0 +1,40 @@
+# ---- Python ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# ---- 运行时数据（数据库、备份、日志）----
+# Vercel 部署架构：data/monitor.db 必须随仓库提交，Vercel 只读打包它。
+# GitHub Actions 采集后写回并提交此文件 → 触发 Vercel 重部署 → 网站数据更新。
+# 该文件在提交前已转 DELETE journal + checkpoint，是自包含的单文件，无 WAL/SHM。
+# 只忽略 SQLite 辅助文件和备份，不忽略主库。
+data/monitor.db-wal
+data/monitor.db-shm
+data/monitor.db-journal
+data/monitor.db.deploy.tmp
+data/monitor.db-*
+data/*.bak_pre9_*
+logs/
+*.log
+
+# ---- 采集 / 报告的中间产物 ----
+reports/*.png
+reports/*.csv
+data/probe/
+
+# ---- 编辑过程中的本地备份 ----
+.backup-*/
+*.bak_pre9_*
+
+# ---- macOS ----
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# ---- 编辑器 ----
+.vscode/
+.idea/
+*.swp

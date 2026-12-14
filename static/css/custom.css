@@ -1,111 +1,1893 @@
 /* ===========================================================================
-   Turkey Fund Monitor V3.1  —  页面设计可编辑区
-   YOUR PAGE DESIGN FILE  ·  双击桌面上的「页面设计_可编辑.css」修改本文件
-   ===========================================================================
-
-   这个文件在 app.css 之后加载，所以这里写的任何规则都会覆盖默认样式。
-   改数据请用「数据管理」页面；改页面的外观、颜色、字体、间距请改这里。
-
-   使用方法
-   --------
-   1. 用文本编辑器打开桌面上「页面设计_可编辑.css」
-   2. 修改下面第 1 区的颜色值，或取消第 2 区示例规则的注释
-   3. 双击桌面「应用我的页面设计.command」
-      → 自动同步到项目、刷新浏览器即可预览（V3.3 无离线快照）
-   4. 想还原：双击「恢复默认设计.command」
-
-   提示：CSS 颜色用 #RRGGBB；注释用  * 单行；每行规则以分号 ; 结尾。
-        不确定时只改颜色，最安全。
+   Turkey Fund Monitor — Quiet Finance × Warm Botanical Editorial
+   ---------------------------------------------------------------------------
+   Loaded AFTER app.css. This file is the user-editable design layer: it
+   restyles every page (Overview / detail / admin) without touching any data,
+   API, route or rendering logic. The paper texture is the exact same asset
+   used by the BANYAN brand entrance.
    =========================================================================== */
 
-
-/* ---------------------------------------------------------------------------
-   1. 整站配色（改这里最有效）
-   --------------------------------------------------------------------------- */
+/* ------------------------------------------------------- 1. palette / type */
 :root{
-  --bg:            #ffffff;   /* 页面底色 */
-  --ink:           #12305b;   /* 主文字 / 深蓝 */
-  --ink-strong:    #0d234a;   /* 标题与重点数字 */
-  --ink-soft:      #2c4a75;   /* 次级文字 */
-  --muted:         #64758c;   /* 辅助说明 */
-  --faint:         #93a2b5;   /* 最浅的小字 */
-  --line:          #dce5f0;   /* 分隔线 */
-  --line-soft:     #eaf0f7;   /* 浅分隔线 */
-  --card:          #f4f7fb;   /* 浅蓝灰卡片 / 模块底色 */
-  --card-alt:      #f9fbfe;   /* 更浅的底色 */
-  --pos:           #12305b;   /* 正收益 */
-  --neg:           #9c443e;   /* 负收益 */
-  --na:            #a2b0c1;   /* 无数据 — 的颜色 */
-  --radius:        2px;       /* 圆角，建议 0–4px，保持克制 */
+  /* The page paper is a warm oatmeal ivory, not white. --paper is the tint
+     that gets multiplied onto the shared texture, so the visible result is
+     roughly #EAE3D2 — deep enough that the cards read as separate sheets. */
+  --paper:         #F6F1E6;
+  --bg:            #F6F1E6;
+  --ink:           #414C3B;   /* deep olive ink */
+  --ink-strong:    #2F3A2C;
+  --ink-soft:      #55624E;
+  --muted:         #6B7664;   /* gray-green */
+  --faint:         #8F9786;
+  --line:          #D3CDB9;
+  --line-soft:     #E0DAC7;
+  --card:          #FBF8F1;
+  --card-alt:      #F7F3E9;
+  --white:         #FDFBF5;
+  --pos:           #4C6446;
+  --neg:           #97523F;
+  --na:            #A3A997;
+  --flat:          #6B7664;
+  --radius:        2px;
 }
 
-/* 字体：想换成衬线体可改为 "Georgia","Songti SC",serif */
+html,body{min-height:100%;}
 body{
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter",
-               "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
+  background-color:var(--paper);
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;
+  /* Multiply the shared texture onto the warm tint so the paper keeps its
+     fibre detail but stops reading as near-white. */
+  background-blend-mode:multiply;
+  color:var(--ink);
+  font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",
+              "PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",
+              "Microsoft YaHei",sans-serif;
+  font-size:14px;
+  line-height:1.55;
+}
+.num, .gc-date, .gc-time, .fc-price, .fx-rate, .rt-val, .ir-val, .li-pct{
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-0.015em;
+}
+a:hover{color:var(--ink-strong);}
+
+/* ------------------------------------- 2. no top navigation bar
+   The site name / date / Beijing clock strip has been removed from every
+   page. The main content now owns the top breathing space. */
+main.wrap{padding-top:30px;}
+.back-monitor{
+  display:inline-block;margin-bottom:12px;
+  font-size:12px;color:var(--muted);
+  border-bottom:1px solid transparent;padding-bottom:2px;
+}
+.back-monitor:hover{color:var(--ink);border-color:var(--ink);}
+
+/* ------------------------------------------------- 3. overview — layout
+   Market Overview is a compact reading sheet: a small brand mark, the FX /
+   weekly-brief band, and one quiet link into the Fund Universe. No masthead,
+   no fund cards. Fund Universe is a separate, scrollable nine-card grid. */
+.ov{display:block;}
+
+/* ---- 3.0 the small brand mark ---- */
+.ov-brand{
+  display:flex;align-items:center;gap:10px;
+  padding:2px 0 16px;
+}
+.ob-mark{display:flex;align-items:center;height:24px;}
+.mark-leaf{
+  width:17px;height:24px;overflow:visible;
+  transform:rotate(30deg);
+}
+.ob-brand-text{
+  display:inline-flex;align-items:center;
+  font-family:"Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
+  font-size:16px;font-weight:400;color:var(--ink-strong);
+  letter-spacing:.08em;
+}
+.ob-brand-gap{display:inline-block;width:.42em;flex:0 0 auto;}
+.ob-brand-sub{
+  margin-left:auto;font-size:9px;font-weight:400;letter-spacing:.2em;
+  color:var(--faint);text-transform:uppercase;
+}
+
+/* ---- 3.1 the band ---- */
+.ov-band{
+  display:grid;
+  grid-template-columns:minmax(0,27fr) minmax(0,73fr);
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+}
+.ov-fx{
+  display:flex;flex-direction:column;min-width:0;
+  padding:20px 34px 20px 0;
+  border-right:1px solid var(--line);
+}
+.ov-brief{
+  display:flex;flex-direction:column;min-width:0;
+  padding:20px 0 20px 34px;
+}
+.ov-eyebrow{
+  font-size:9px;font-weight:500;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--faint);
+}
+
+/* ---- 3.2 FX block ---- */
+.fx-title{
+  margin:9px 0 0;font-size:19px;font-weight:600;line-height:1.2;
+  letter-spacing:-.012em;color:var(--ink-strong);
+}
+.fx-sub{font-size:10.5px;color:var(--muted);margin-top:5px;}
+.fx-rate-row{display:flex;align-items:baseline;gap:8px;margin-top:18px;flex-wrap:wrap;}
+.fx-eq{font-size:10.5px;color:var(--muted);letter-spacing:.04em;}
+.fx-rate{font-size:38px;font-weight:600;color:var(--ink-strong);letter-spacing:-.038em;line-height:1;}
+.fx-ccy{font-size:11px;color:var(--muted);letter-spacing:.08em;}
+.fx-chg-row{display:flex;align-items:baseline;gap:9px;margin-top:9px;}
+.fx-chg{font-size:13px;font-weight:600;}
+.fx-chg-k{font-size:10px;color:var(--faint);}
+.fx-stats{margin-top:16px;border-top:1px solid var(--line-soft);}
+.fx-stat{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:7px 0;border-bottom:1px solid var(--line-soft);
+}
+.fx-stat:last-child{border-bottom:0;}
+.fs-k{font-size:10.5px;color:var(--muted);}
+.fs-v{font-size:12px;font-weight:600;color:var(--ink-strong);}
+.fx-meta{margin-top:auto;padding-top:14px;font-size:10px;color:var(--faint);line-height:1.7;}
+.fx-src-link{color:var(--faint);border-bottom:1px solid transparent;padding-bottom:1px;}
+.fx-src-link:hover{color:var(--ink);border-color:var(--line);}
+
+/* ---- 3.3 weekly brief ---- */
+.ob-head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  padding-bottom:11px;border-bottom:1px solid var(--line-soft);
+}
+.ob-title{
+  margin:7px 0 0;font-size:17px;font-weight:600;line-height:1.2;
+  letter-spacing:-.008em;color:var(--ink-strong);
+}
+.ob-more{font-size:10px;letter-spacing:.05em;color:var(--muted);white-space:nowrap;padding-bottom:2px;}
+.ob-more:hover{color:var(--ink);}
+.ob-more-arrow{margin-left:5px;}
+.ob-list{list-style:none;margin:0;padding:0;flex:1;min-height:0;}
+.ob-item{border-bottom:1px solid var(--line-soft);}
+.ob-item:last-child{border-bottom:0;}
+.ob-link{
+  display:grid;grid-template-columns:44px minmax(0,1fr) 104px;
+  align-items:baseline;gap:14px;padding:8px 0;color:var(--ink);
+}
+.ob-date{font-size:10px;color:var(--faint);letter-spacing:.02em;}
+.ob-t{
+  font-size:12.5px;color:var(--ink-soft);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.ob-link:hover .ob-t{
+  color:var(--ink-strong);
+  text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;
+}
+.ob-src{
+  font-size:9.5px;color:var(--faint);text-align:right;letter-spacing:.02em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.ob-item--empty{padding:11px 0;font-size:11.5px;color:var(--faint);}
+.ob-foot{
+  display:flex;justify-content:space-between;gap:14px;
+  margin-top:9px;font-size:9.5px;color:var(--faint);letter-spacing:.03em;
+}
+.ob-foot a{color:var(--muted);}
+.ob-foot a:hover{color:var(--ink);}
+
+/* ---- 3.4 the single Fund Universe entry ---- */
+.ov-entry{padding:22px 0 0;}
+.universe-entry{
+  display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
+  color:var(--ink-strong);text-decoration:none;
+  padding-bottom:9px;border-bottom:1px solid var(--line);
+  transition:border-color .2s ease,color .2s ease;
+}
+.universe-entry:hover{border-color:#9CA98C;color:var(--ink);}
+.ue-k{
+  font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+}
+.ue-arrow{font-size:14px;color:var(--muted);transition:transform .2s ease;}
+.universe-entry:hover .ue-arrow{transform:translateX(4px);color:var(--ink);}
+.ue-sub{
+  margin-left:auto;font-size:10.5px;color:var(--faint);letter-spacing:.02em;
+}
+
+/* ---- 3.5 Fund Universe: nine equal cards ---- */
+.universe{display:block;padding-bottom:26px;}
+.uni-top{padding:2px 0 20px;}
+.back-link{
+  font-size:11px;color:var(--muted);text-decoration:none;letter-spacing:.02em;
+  border-bottom:1px solid transparent;padding-bottom:2px;
+}
+.back-link:hover{color:var(--ink-strong);border-color:var(--line);}
+.uni-head{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:20px;}
+.uni-title{
+  margin:8px 0 0;font-size:25px;font-weight:600;line-height:1.15;
+  letter-spacing:-.02em;color:var(--ink-strong);
+}
+.uni-meta{margin-top:7px;font-size:10px;color:var(--faint);letter-spacing:.05em;}
+.fund-grid-universe{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+  margin:0;
+}
+
+.fund-grid-overview{margin:0;}
+.fund-card{
+  background:transparent;
+  border:1px solid var(--line);
+  padding:16px 18px 13px;
+  transition:border-color .2s ease,background-color .2s ease,transform .2s ease;
+}
+.fund-card:hover,.fund-card:focus-visible{
+  border-color:#9CA98C;
+  background:rgba(252,250,245,.62);
+  transform:translateY(-1px);
+}
+.fc-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.fc-code{
+  font-size:25px;font-weight:600;line-height:1;
+  letter-spacing:-.03em;color:var(--ink-strong);
+}
+/* Management house only, deliberately quieter than the code. */
+.fc-mgr{
+  font-size:9.5px;font-weight:400;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--faint);white-space:nowrap;
+}
+.fc-primary-k{
+  margin-top:14px;font-size:9px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--faint);
+}
+.fc-price{
+  margin-top:5px;font-size:22px;font-weight:600;line-height:1.15;
+  letter-spacing:-.03em;color:var(--ink-strong);word-break:break-all;
+}
+.fc-list{margin-top:12px;border-top:1px solid var(--line-soft);}
+.fc-row{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:6px 0;border-bottom:1px solid var(--line-soft);
+}
+.fc-row:last-child{border-bottom:0;}
+.fc-rk{font-size:10px;color:var(--muted);white-space:nowrap;}
+.fc-rv{font-size:11.5px;font-weight:600;text-align:right;white-space:nowrap;}
+.fc-foot{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-top:10px;padding-top:9px;border-top:1px solid var(--line-soft);
+}
+.fc-cta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);}
+.fc-arrow{font-size:12px;color:var(--faint);line-height:1;transition:transform .2s ease,color .2s ease;}
+.fund-card:hover .fc-arrow{transform:translateX(3px);color:var(--ink-soft);}
+
+/* --------------------------------------------------------- 5. detail page */
+/* The detail page reads like a research note, not a dashboard: masthead →
+   key figures → the NAV series → supporting blocks → sources. */
+.detail-hero{padding:20px 0 0;display:block;}
+.dh-title{display:flex;align-items:baseline;gap:14px;margin-top:0;flex-wrap:wrap;}
+.dh-code{font-size:46px;font-weight:600;letter-spacing:-.042em;line-height:.94;}
+/* The label beside the code is the management house: small, light, quiet —
+   it must never compete with the code itself. */
+.dh-name{
+  font-size:11px;font-weight:400;letter-spacing:.12em;
+  color:var(--faint);
+}
+.dh-official{font-size:10.5px;color:var(--muted);margin-top:10px;max-width:720px;line-height:1.6;}
+.dh-mgmt{font-size:10px;letter-spacing:.05em;color:var(--faint);margin-top:4px;}
+.mk{color:var(--faint);}
+
+.detail-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:0;
+}
+.back-overview{
+  font-size:12px;color:var(--muted);
+  border-bottom:1px solid transparent;padding-bottom:2px;
+}
+.back-overview:hover{color:var(--ink);border-color:var(--ink);}
+
+/* Borderless, backgroundless selector living directly beside the code. */
+.code-picker{position:relative;display:inline-flex;align-items:center;}
+.code-picker-trigger{
+  -webkit-appearance:none;appearance:none;
+  background:none;border:0;padding:0;margin:0;
+  font:inherit;color:inherit;
+  display:inline-flex;align-items:center;gap:12px;
+  outline:none;
+}
+.code-picker-trigger:focus-visible{outline:1px solid #9CA98C;outline-offset:6px;}
+.code-caret{
+  width:6px;height:6px;flex:none;margin-top:-5px;
+  border-right:1px solid var(--muted);
+  border-bottom:1px solid var(--muted);
+  transform:rotate(45deg);
+  transition:transform .18s ease;
+}
+.code-picker.open .code-caret{transform:rotate(225deg);}
+.code-menu{
+  position:absolute;top:calc(100% + 12px);left:0;z-index:30;
+  min-width:218px;padding:4px 0;
+  background:rgba(250,248,242,.98);
+  border-radius:2px;
+}
+.code-menu[hidden]{display:none;}
+.code-option{
+  -webkit-appearance:none;appearance:none;
+  display:flex;align-items:baseline;justify-content:space-between;gap:18px;
+  width:100%;background:none;border:0;padding:8px 14px;
+  font:inherit;font-size:12px;color:var(--ink);text-align:left;
+}
+.code-option:hover{background:rgba(110,124,94,.09);}
+.code-option[aria-selected="true"]{color:var(--ink-strong);font-weight:600;}
+.co-code{font-weight:600;letter-spacing:.02em;}
+.co-name{color:var(--faint);font-weight:400;white-space:nowrap;}
+.code-option[aria-selected="true"] .co-name{color:var(--muted);}
+
+/* ---- key figures: one big number, four quiet returns ---- */
+.kf-band{
+  display:flex;align-items:flex-end;
+  margin-top:22px;padding:18px 0 20px;
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+}
+.kf-nav{flex:0 0 30%;min-width:0;padding-right:28px;}
+.kfn-k{
+  font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--faint);line-height:1.4;
+}
+.kfn-en{display:block;font-size:8.5px;letter-spacing:.1em;color:var(--faint);opacity:.85;margin-top:3px;}
+.kfn-v{
+  margin-top:9px;font-size:38px;font-weight:600;line-height:1;
+  letter-spacing:-.04em;color:var(--ink-strong);word-break:break-all;
+}
+.kfn-unit{
+  font-size:11px;font-weight:400;letter-spacing:.12em;
+  color:var(--faint);margin-left:9px;
+}
+.kf-rets{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));}
+.kf-ret{padding-left:22px;border-left:1px solid var(--line-soft);min-width:0;}
+.kf-ret:first-child{padding-left:0;border-left:0;}
+.kfr-k{font-size:10px;color:var(--muted);line-height:1.35;}
+.kfr-en{
+  display:block;font-size:8px;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--faint);margin-top:2px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+.kfr-v{
+  margin-top:11px;font-size:19px;font-weight:600;line-height:1.1;
+  letter-spacing:-.025em;color:var(--ink-strong);word-break:break-all;
+}
+.kfr-s{font-size:9px;color:var(--faint);margin-top:4px;}
+
+/* ---- the NAV series is the one large surface ---- */
+.nav-panel{
+  margin-top:24px;padding:0;
+  background:transparent;border:0;border-top:0;
+}
+.nav-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:18px;border-bottom:1px solid var(--line);padding-bottom:13px;
+}
+.ph-title{color:var(--ink-strong);}
+.ph-cn{color:var(--muted);}
+.period-tabs{display:flex;gap:4px;}
+.period-btn{
+  -webkit-appearance:none;appearance:none;
+  font:inherit;font-size:10px;letter-spacing:.08em;
+  color:var(--muted);background:none;border:1px solid transparent;
+  padding:5px 11px;cursor:pointer;border-radius:2px;
+  transition:color .16s ease,border-color .16s ease;
+}
+.period-btn:hover{color:var(--ink);border-color:var(--line);}
+.period-btn.active{color:var(--ink-strong);border-color:var(--line);background:rgba(252,250,245,.7);}
+.nav-meta{color:var(--faint);}
+.chart-wrap{margin-top:16px;}
+.chart-wrap svg{height:272px;}
+.nav-empty{
+  border-color:var(--line);
+  background:rgba(247,244,236,.5);
+}
+.ne-title{color:var(--ink-soft);}
+.ne-sub{color:var(--faint);}
+.ne-reason{color:var(--muted);}
+.nav-tooltip{
+  background:#FCFAF5;
+  border-color:var(--line);
+  border-left-color:var(--ink);
+  color:var(--ink-soft);
+}
+.nav-tooltip b{color:var(--ink-strong);}
+.nt-src{color:var(--muted);border-color:var(--line);}
+.nav-axis{color:var(--faint);}
+
+/* ---- supporting blocks ---- */
+.detail-lower{
+  display:grid;
+  grid-template-columns:minmax(0,.88fr) minmax(0,1.72fr);
+  gap:18px;margin-top:24px;align-items:stretch;
+}
+.panel{
+  background:transparent;
+  border:1px solid var(--line);
+}
+.panel-head,.info-row,.legend-head,.legend-item,.asset-foot{border-color:var(--line);}
+.info-row{border-bottom-color:var(--line-soft);}
+.ir-en{color:var(--ink-soft);}
+.ir-cn{color:var(--faint);}
+.ir-val{color:var(--ink-strong);}
+
+.donut-wrap,.donut-wrap svg{width:206px;height:206px;}
+.li-track{background:var(--line-soft);}
+.li-en{color:var(--ink-soft);}
+.li-pct{color:var(--ink-strong);}
+.ae-title{color:var(--ink-soft);}
+.ae-sub,.legend-empty{color:var(--muted);}
+.af-total{color:var(--muted);}
+.af-total strong{color:var(--ink-strong);}
+
+/* ---- sources ---- */
+.official-bar{margin-top:24px;border-top:1px solid var(--line);border-bottom:0;padding-bottom:4px;}
+.ob-title{color:var(--ink-soft);}
+.ob-cn{color:var(--faint);}
+.ob-k{color:var(--muted);}
+.ob-en{color:var(--faint);}
+.ob-v a{color:var(--ink);border-color:var(--line);}
+.ob-v a:hover{color:var(--ink-strong);border-color:var(--ink);}
+.ob-arrow{color:var(--faint);}
+.ob-sub{color:var(--muted)!important;}
+
+/* ------------------------------------------------- 6. guard / footer / admin */
+.conn-error{
+  background:rgba(250,248,242,.94);
+  border-color:var(--line);
+  border-left-color:#8A7350;
+}
+.ce-k{color:#8A7350;}
+.ce-title{color:var(--ink-strong);}
+.ce-body{color:var(--muted);}
+.ce-body code{background:#FCFAF5;border-color:var(--line);}
+.ce-note{color:var(--faint);border-color:var(--line);}
+
+/* Footer: one quiet line in the bottom-right corner. No bar, no border, no
+   background — the entry is just a small plant drawing plus a label. */
+.app-footer{
+  margin-top:0;
+  /* app.css sets `padding:16px 0 30px` on .app-footer, which would wipe the
+     .wrap side padding — restate it here. */
+  padding:0 48px 18px;
+  border:0;
+  display:flex;justify-content:flex-end;align-items:flex-end;
+}
+/* The corner plant belongs to the viewport, not the document flow. That
+   keeps a short Market Overview from being stretched into a dead band. */
+body.page-monitor .app-footer{
+  position:fixed;right:0;bottom:0;left:0;z-index:3;
+  pointer-events:none;
+}
+body.page-monitor .ft-plant{pointer-events:auto;}
+/* The little tree is the whole entry: no word, no button, no box. */
+.ft-plant{
+  display:inline-flex;align-items:flex-end;
+  color:var(--faint);text-decoration:none;
+  transition:transform .28s ease,opacity .28s ease;
+  opacity:.88;
+}
+.ft-plant:hover,.ft-plant:focus-visible{transform:translateY(-2px);opacity:1;}
+.ft-plant:focus-visible{outline:1px solid #9CA98C;outline-offset:6px;}
+.plant-art{
+  display:block;width:38px;height:52px;
+  overflow:visible;
+}
+
+/* ---- plant growth loop -------------------------------------------------
+   One 14s cycle, five beats: seed · water drop · sprout · sapling · rest.
+   Every element runs on the same 14s clock so the beats stay in sync. */
+.plant-art .pl-seed,
+.plant-art .pl-tree,
+.plant-art .pl-drop{transform-box:view-box;}
+
+.pl-seed{
+  transform-origin:24px 50px;
+  animation:plSeed 14s ease-in-out infinite;
+}
+.pl-drop{
+  opacity:0;
+  animation:plDrop 14s cubic-bezier(.45,.05,.55,.95) infinite;
+}
+.pl-tree{
+  transform-origin:24px 50px;
+  animation:plSway 14s ease-in-out infinite;
+}
+.pl-stem{
+  stroke-dasharray:40;stroke-dashoffset:0;
+  animation:plGrow 14s ease-in-out infinite;
+}
+.pl-branch{
+  stroke-dasharray:16;stroke-dashoffset:0;
+  animation:plBranch 14s ease-in-out infinite;
+}
+.pl-l1,.pl-l2,.pl-l3,.pl-l4,.pl-l5{
+  transform-box:fill-box;transform-origin:50% 100%;
+}
+.pl-l1{animation:plLeaf1 14s ease-out infinite;}
+.pl-l2{animation:plLeaf2 14s ease-out infinite;}
+.pl-l3{animation:plLeaf3 14s ease-out infinite;}
+.pl-l4{animation:plLeaf4 14s ease-out infinite;}
+.pl-l5{animation:plLeaf5 14s ease-out infinite;}
+
+@keyframes plSeed{
+  0%,6%   {opacity:1;transform:translateY(0) scale(1);}
+  20%     {opacity:1;transform:translateY(0) scale(1);}
+  26%     {opacity:1;transform:translateY(.6px) scale(.94);}
+  90%     {opacity:1;transform:translateY(.6px) scale(.94);}
+  97%,100%{opacity:1;transform:translateY(0) scale(1);}
+}
+@keyframes plDrop{
+  0%,7%   {opacity:0;transform:translateY(-26px);}
+  10%     {opacity:1;transform:translateY(-26px);}
+  15.5%   {opacity:1;transform:translateY(0);}
+  17.5%   {opacity:0;transform:translateY(1px);}
+  100%    {opacity:0;transform:translateY(1px);}
+}
+@keyframes plGrow{
+  0%,23%  {opacity:0;stroke-dashoffset:40;}
+  25%     {opacity:1;stroke-dashoffset:40;}
+  50%     {opacity:1;stroke-dashoffset:0;}
+  90%     {opacity:1;stroke-dashoffset:0;}
+  96%,100%{opacity:0;stroke-dashoffset:0;}
+}
+@keyframes plBranch{
+  0%,33%  {opacity:0;stroke-dashoffset:16;}
+  35%     {opacity:1;stroke-dashoffset:16;}
+  52%     {opacity:1;stroke-dashoffset:0;}
+  90%     {opacity:1;stroke-dashoffset:0;}
+  96%,100%{opacity:0;stroke-dashoffset:0;}
+}
+@keyframes plSway{
+  0%,56%  {transform:rotate(0deg);}
+  68%     {transform:rotate(-1.4deg);}
+  80%     {transform:rotate(1.1deg);}
+  90%,100%{transform:rotate(0deg);}
+}
+@keyframes plLeaf1{
+  0%,43%  {opacity:0;transform:scale(.15);}
+  49%     {opacity:1;transform:scale(1.07);}
+  53%     {opacity:1;transform:scale(1);}
+  90%     {opacity:1;transform:scale(1);}
+  95%,100%{opacity:0;transform:scale(.15);}
+}
+@keyframes plLeaf2{
+  0%,47%  {opacity:0;transform:scale(.15);}
+  53%     {opacity:1;transform:scale(1.07);}
+  57%     {opacity:1;transform:scale(1);}
+  90%     {opacity:1;transform:scale(1);}
+  95%,100%{opacity:0;transform:scale(.15);}
+}
+@keyframes plLeaf3{
+  0%,51%  {opacity:0;transform:scale(.15);}
+  57%     {opacity:1;transform:scale(1.07);}
+  61%     {opacity:1;transform:scale(1);}
+  90%     {opacity:1;transform:scale(1);}
+  95%,100%{opacity:0;transform:scale(.15);}
+}
+@keyframes plLeaf4{
+  0%,55%  {opacity:0;transform:scale(.15);}
+  61%     {opacity:1;transform:scale(1.07);}
+  65%     {opacity:1;transform:scale(1);}
+  90%     {opacity:1;transform:scale(1);}
+  95%,100%{opacity:0;transform:scale(.15);}
+}
+@keyframes plLeaf5{
+  0%,59%  {opacity:0;transform:scale(.15);}
+  65%     {opacity:1;transform:scale(1.07);}
+  69%     {opacity:1;transform:scale(1);}
+  90%     {opacity:1;transform:scale(1);}
+  95%,100%{opacity:0;transform:scale(.15);}
+}
+/* Static fallback: no animation means the grown sapling simply stays put. */
+@media (prefers-reduced-motion:reduce){
+  .plant-art *{animation:none!important;}
+}
+
+.admin-side,.as-item,.as-item.active,table.grid,
+input.cell,select.cell,input.txt,.btn,.msg,.lock-badge{
+  background-color:rgba(250,248,242,.92);
+  border-color:var(--line);
+}
+.as-item.active{background:#FCFAF5;}
+table.grid th{background:rgba(247,244,236,.85);border-color:var(--line);}
+table.grid td{border-color:var(--line-soft);color:var(--ink-soft);}
+table.grid td.val{color:var(--ink-strong);}
+input.cell,select.cell,input.txt{color:var(--ink-strong);}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#F7F4EC;}
+.btn.primary:hover{background:var(--ink-strong);}
+.msg.err{border-color:#D9B7AC;background:#F7EDE8;color:var(--neg);}
+.msg.ok{border-color:#B8C4AA;background:#EFF2E8;color:var(--ink);}
+.lock-badge.on{border-color:#AEBB9F;background:#EFF2E8;color:var(--ink);}
+
+/* ----------------------------------------------- 7. desktop one-screen
+   Only Market Overview is pinned to a single screen. With the nine cards
+   moved to Fund Universe there is room to keep generous type: the FX/brief
+   band simply takes the free height. Fund Universe and details scroll. */
+@media (min-width:1200px) and (min-height:760px){
+  /* Keep the reading sheet in the upper portion of the screen. The corner
+     plant stays with the viewport, so no dead band is created by stretching. */
+  body.page-monitor main.wrap{padding-top:30px;}
+  .fx-rate{font-size:38px;}
+  .ov-brand{padding-bottom:20px;}
+  .ov-band{min-height:320px;}
+  .ov-entry{padding-top:24px;}
+  .app-footer{padding:0 48px 14px;}
+}
+
+/* --------------------------------------------------------- 8. responsive */
+@media (max-width:1240px){
+  .detail-lower{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);}
+  .kf-nav{flex:0 0 32%;}
+  .kfr-v{font-size:17px;}
+}
+@media (max-width:1100px){
+  .ov-band{grid-template-columns:1fr;}
+  .ov-fx{border-right:0;border-bottom:1px solid var(--line);padding:20px 0 18px;}
+  .ov-brief{padding:18px 0 20px;}
+  .fx-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;}
+  .fx-stat{border-bottom:0;padding:6px 0;}
+  .fx-meta{margin-top:10px;}
+}
+@media (max-width:1050px){
+  .fund-grid-universe{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:900px){
+  .fund-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .detail-lower{grid-template-columns:1fr;}
+  .kf-band{flex-direction:column;align-items:stretch;}
+  .kf-nav{flex:none;padding:0 0 16px;margin-bottom:16px;
+    border-bottom:1px solid var(--line-soft);}
+  .kfr-v{font-size:19px;}
+  .ob-grid{grid-template-columns:1fr;gap:12px;}
+}
+@media (max-width:620px){
+  .wrap{padding:0 20px;}
+  main.wrap{padding-top:20px;}
+  .header-inner{flex-direction:column;align-items:flex-start;gap:12px;}
+  .fund-grid{grid-template-columns:1fr;}
+  .fund-grid-universe{grid-template-columns:1fr;}
+  .ov-brand-sub{display:none;}
+  .universe-entry{gap:8px;}
+  .ue-sub{margin-left:0;width:100%;}
+  .detail-topbar{gap:10px;flex-wrap:wrap;}
+  .code-menu{left:-4px;min-width:200px;}
+  .asset-body{flex-direction:column;align-items:stretch;}
+  .donut-wrap{align-self:center;}
+  .dh-code{font-size:38px;}
+  .kfn-v{font-size:32px;}
+  .kf-rets{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px;}
+  .kf-ret:nth-child(3){padding-left:0;border-left:0;}
+  .chart-wrap svg{height:210px;}
+  /* Brief rows: date + title only, source drops under the title. */
+  .ob-link{grid-template-columns:38px minmax(0,1fr);gap:10px;}
+  .ob-src{display:none;}
+  .ob-foot{flex-direction:column;gap:4px;}
+  .ov-sec-head{flex-direction:column;align-items:flex-start;gap:6px;}
+  .ov-sec-meta{padding-bottom:0;}
+  /* A looping animation this small is not worth the battery on a phone. */
+  .plant-art *{animation:none!important;}
+  .plant-art{width:36px;height:44px;}
+  .app-footer{padding:0 20px 14px;}
+}
+
+/* ==========================================================================
+   9. FUND HOME — nine funds as the page, GYF / GSYF sections, sticky notes.
+   Loaded last so it overrides the earlier Market-Overview rules. No data or
+   logic is touched: this is pure layout for the post-tear landing surface.
+   ========================================================================== */
+
+/* ---- 9.1 head ----------------------------------------------------------- */
+.fund-home{display:block;padding-bottom:8px;}
+.fh-head{
+  position:relative;                 /* anchor for the clip rail */
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:20px;padding:0 0 14px;margin-bottom:14px;
+  border-bottom:1px solid var(--line);
+}
+.fh-title-wrap{min-width:0;padding-top:4px;}
+.fh-title{
+  margin:6px 0 0;font-size:26px;font-weight:600;line-height:1.1;
+  letter-spacing:-.024em;color:var(--ink-strong);
+}
+.fh-meta{margin-top:7px;font-size:10.5px;color:var(--faint);letter-spacing:.05em;}
+.fh-dot{margin:0 5px;color:var(--line);}
+
+/* ---- 9.2 metal clip + sticky notes ------------------------------------- */
+.clip-rail{position:relative;flex:0 0 auto;z-index:20;}
+.clip-toggle{
+  display:block;padding:6px 8px;margin:-6px -8px 0 0;
+  background:none;border:0;line-height:0;
+  transition:transform .22s ease;
+}
+.clip-toggle:hover{transform:translateY(1px);}
+.clip-toggle:focus-visible{outline:1px solid #9CA98C;outline-offset:4px;}
+.metal-clip{width:64px;height:36px;display:block;overflow:visible;
+  filter:drop-shadow(0 2px 2px rgba(70,81,63,.16));}
+.clip-rail.open .metal-clip{transform:translateY(1px);}
+
+.notes{
+  position:absolute;top:44px;right:-8px;z-index:30;
+  display:flex;align-items:flex-start;gap:20px;
+  width:min(660px,calc(100vw - 48px));
+  padding:4px 6px 18px;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(-9px);
+  transition:opacity .26s ease,transform .26s cubic-bezier(.2,.75,.3,1),visibility .26s;
+}
+.notes.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);}
+
+.sticky{
+  position:relative;flex:1 1 0;min-width:0;
+  padding:20px 20px 18px;
+  background-color:#F6F0DA;
+  background-image:linear-gradient(150deg,rgba(255,255,255,.35),rgba(214,203,163,.16));
+  border:1px solid #E4DCBE;
+  box-shadow:0 10px 24px rgba(70,81,63,.14),0 2px 5px rgba(70,81,63,.08);
+}
+.sticky--fx{transform:rotate(-1.15deg);}
+.sticky--brief{transform:rotate(1.1deg);margin-top:10px;}
+.sticky-tape{
+  position:absolute;top:-10px;left:50%;width:66px;height:19px;
+  transform:translateX(-50%) rotate(-2deg);
+  background:rgba(226,220,190,.78);
+  border:1px solid rgba(196,187,150,.55);
+  box-shadow:0 1px 2px rgba(70,81,63,.08);
+}
+.sticky .ov-eyebrow{color:#9A946F;}
+/* Keep every original FX / brief field, just scaled to the note. */
+.sticky .fx-title{font-size:17px;margin-top:9px;}
+.sticky .fx-sub{font-size:10px;}
+.sticky .fx-rate-row{margin-top:14px;gap:6px;}
+.sticky .fx-rate{font-size:30px;}
+.sticky .fx-chg-row{margin-top:8px;}
+.sticky .fx-stats{margin-top:13px;}
+.sticky .fs-k,.sticky .fs-v{font-size:10px;}
+.sticky .fx-meta{margin-top:12px;padding-top:10px;font-size:9.5px;}
+.sticky .ob-head{padding-bottom:9px;}
+.sticky .ob-title{font-size:15px;}
+.sticky .ob-more{font-size:9px;}
+.sticky .ob-link{grid-template-columns:38px minmax(0,1fr);gap:10px;padding:7px 0;}
+.sticky .ob-t{font-size:11.5px;}
+.sticky .ob-src{font-size:9px;}
+.sticky .ob-foot{margin-top:8px;}
+
+/* ---- 9.3 family sections ------------------------------------------------ */
+.fam{margin:0 0 16px;}
+.fam:last-child{margin-bottom:6px;}
+.fam-head{
+  display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
+  padding:0 0 8px;margin-bottom:12px;border-bottom:1px solid var(--line-soft);
+}
+.fam-code{
+  font-size:11px;font-weight:600;letter-spacing:.14em;
+  color:var(--ink-strong);border:1px solid var(--line);
+  padding:2px 6px 1px;line-height:1.3;
+}
+.fam-name{font-size:12px;font-weight:500;color:var(--ink-soft);letter-spacing:.01em;}
+.fam-cn{font-size:10px;color:var(--faint);letter-spacing:.03em;}
+.fam-count{margin-left:auto;font-size:10px;color:var(--faint);}
+.fam-count::after{content:" funds";font-weight:400;}
+
+.fund-grid-home{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px;margin:0;
+}
+
+/* ---- 9.4 compact cards (all nine fields, tighter vertical rhythm) ------ */
+.fund-card.fc-compact{padding:11px 14px 9px;}
+.fc-compact .fc-top{display:flex;align-items:center;gap:8px;}
+.fc-compact .fc-code{font-size:22px;line-height:1.05;}
+.fc-our{
+  font-size:8px;font-weight:600;letter-spacing:.16em;
+  color:#8A7350;border:1px solid #C2AC7F;border-radius:1px;
+  padding:2px 5px 1px;line-height:1.3;white-space:nowrap;
+}
+.fc-bud{margin-left:auto;display:inline-flex;align-items:center;width:17px;height:22px;}
+.bud-leaf{width:15px;height:20px;overflow:visible;transform:rotate(30deg);opacity:.9;}
+.fc-compact .fc-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:1px;}
+.fc-compact .fc-mgr{font-size:9px;}
+.fc-type{
+  font-size:9px;font-weight:500;letter-spacing:.13em;color:var(--muted);
+  border:1px solid var(--line);padding:1px 5px 0;line-height:1.4;
+}
+.fc-nav{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:7px;}
+.fc-nav-k{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);}
+.fc-compact .fc-price{margin-top:0;font-size:19px;line-height:1.05;}
+.fc-metrics{margin-top:7px;border-top:1px solid var(--line-soft);}
+.fc-metric{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  padding:2px 0;border-bottom:1px solid var(--line-soft);
+}
+.fc-metric:last-child{border-bottom:0;}
+.fm-k{font-size:9px;color:var(--muted);white-space:nowrap;}
+.fm-v{font-size:10.5px;font-weight:600;text-align:right;white-space:nowrap;}
+.fc-invest{
+  display:flex;align-items:baseline;gap:8px;margin-top:5px;padding-top:5px;
+  border-top:1px dashed var(--line);
+}
+.fc-invest .fc-rv{font-size:11px;color:var(--ink-strong);}
+.fc-asof{margin-left:auto;font-size:8.5px;color:var(--faint);white-space:nowrap;}
+.fc-compact .fc-foot{margin-top:5px;padding-top:5px;}
+
+/* RAA — our own house fund: champagne hairline only, card size unchanged. */
+.fund-card--our{
+  border-color:#B9A175;
+  box-shadow:inset 0 0 0 1px rgba(185,161,117,.28);
+}
+.fund-card--our:hover,.fund-card--our:focus-visible{
+  border-color:#9C8459;background:rgba(250,246,235,.7);
+}
+
+/* ---- 9.5 desktop: all nine on one screen, type NOT shrunk -------------- */
+@media (min-width:1200px) and (min-height:720px){
+  body.page-monitor main.wrap{padding-top:16px;}
+  .fh-head{padding-bottom:9px;margin-bottom:10px;}
+  .fh-title{font-size:24px;}
+  .fund-grid-home{gap:10px;}
+  .fund-card.fc-compact{padding:9px 13px 8px;}
+  .fc-compact .fc-code{font-size:20px;}
+  .fc-compact .fc-price{font-size:18px;}
+  .fc-metric{padding:1.5px 0;}
+  .fam{margin-bottom:9px;}
+  .fam-head{padding-bottom:5px;margin-bottom:7px;}
+}
+/* Very short desktop viewports: keep all nine on one screen without shrinking
+   type — compress whitespace further and use a tighter three-row gap. */
+@media (min-width:1200px) and (max-height:820px){
+  body.page-monitor main.wrap{padding-top:11px;}
+  .fh-head{padding-bottom:6px;margin-bottom:7px;}
+  .fh-title{font-size:22px;}
+  .fh-meta{margin-top:4px;}
+  .fund-grid-home{gap:7px;}
+  .fund-card.fc-compact{padding:7px 12px 6px;}
+  .fc-nav{margin-top:5px;}
+  /* Two-column metric grid: same nine fields, half the vertical rows. */
+  .fc-metrics{margin-top:5px;display:grid;grid-template-columns:1fr 1fr;column-gap:14px;}
+  .fc-metric{padding:1px 0;}
+  .fc-metric:nth-child(5){grid-column:1 / -1;}
+  .fc-foot{margin-top:4px;padding-top:4px;}
+  .fam{margin-bottom:6px;}
+  .fam-head{padding-bottom:4px;margin-bottom:5px;}
+}
+
+/* ---- 9.6 responsive ---------------------------------------------------- */
+@media (max-width:1200px){
+  .fund-grid-home{grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media (max-width:900px){
+  .fund-grid-home{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .notes{width:min(560px,calc(100vw - 40px));right:-4px;}
+}
+@media (max-width:620px){
+  .fund-grid-home{grid-template-columns:1fr;}
+  .fh-head{flex-direction:column;gap:14px;}
+  .clip-rail{align-self:flex-end;}
+  .notes{position:fixed;top:76px;left:14px;right:14px;width:auto;}
+  .sticky--fx,.sticky--brief{transform:none;margin-top:0;}
+  .notes{flex-direction:column;gap:16px;}
+  .metal-clip{width:58px;height:33px;}
+}
+
+/* ==========================================================================
+   10. FINAL VISUAL — 3×3 fund grid, hand-drawn crown / binder clip / notes.
+   Quiet Finance × Hand-drawn Botanical Editorial. Loaded last: overrides the
+   section-9 four-column + metal-clip rules without touching any data/logic.
+   ========================================================================== */
+
+/* ---- 10.1 strict 3×3 grid, one screen,舒展 whitespace -------------------- */
+.fund-grid-home{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:14px;
+}
+.fund-card.fc-compact{padding:13px 17px 11px;}
+
+/* ---- 10.2 RAA hand-drawn crown, tilted on the letters -------------------- */
+.raa-crown-wrap{
+  position:relative;display:inline-block;
+  width:20px;height:12px;vertical-align:top;
+  margin-right:2px;transform:translateY(-6px) rotate(-13deg);
+}
+.raa-crown{width:20px;height:12px;display:block;overflow:visible;
+  filter:drop-shadow(0 1px .5px rgba(120,100,60,.18));}
+.fund-card--raa{border-color:var(--line);box-shadow:none;}
+.fund-card--raa:hover,.fund-card--raa:focus-visible{
+  border-color:#9CA98C;background:rgba(252,250,245,.62);
+}
+/* GSYF: a hairline above the card only — type tag still the main signal. */
+.fund-card--gsyf{border-top:2px solid #A98C55;}
+
+/* ---- 10.3 investors row, every card ------------------------------------- */
+.fc-invest{
+  align-items:baseline;gap:7px;margin-top:8px;padding-top:7px;
+  border-top:1px solid var(--line-soft);
+}
+.fc-invest .fm-k{color:var(--muted);letter-spacing:.02em;}
+.fi-val{font-size:11.5px;font-weight:600;color:var(--ink-strong);}
+.fc-asof{font-size:9px;color:var(--faint);}
+
+/* ---- 10.4 hand-drawn binder clip ---------------------------------------- */
+.clip-toggle{padding:4px 6px;margin:-4px -6px 0 0;}
+.hand-clip{width:50px;height:36px;display:block;overflow:visible;filter:none;}
+.clip-toggle:hover{transform:translateY(1px) rotate(-1deg);}
+.clip-rail.open .hand-clip{transform:translateY(1px);}
+
+/* ---- 10.5 two real hand-drawn paper notes -------------------------------- */
+.notes{gap:22px;padding:6px 8px 22px;width:min(680px,calc(100vw - 48px));}
+.sticky{
+  padding:22px 22px 18px;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.sticky--fx{transform:rotate(-1.4deg);}
+.sticky--brief{transform:rotate(1.2deg);margin-top:14px;}
+
+/* The paper sheet: warm oatmeal / cream, faint hand-drawn irregular edge,
+   fine fibre texture, soft natural curl and a very light shadow. Text sits
+   above it, so the texture never reduces legibility. */
+.paper-edge{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-color:#F4EEDC;
+  background-image:
+    url('/static/img/paper-texture-original.webp?v=1'),
+    linear-gradient(152deg,#F8F3E6 0%,#F1EAD3 58%,#EDE3C9 100%);
+  background-blend-mode:multiply,normal;
+  background-size:280px 280px,cover;
+  clip-path:polygon(
+    0.6% 1.4%,18% 0.3%,37% 1.1%,56% 0.2%,74% 1%,92% 0.4%,99.2% 1.8%,
+    98.4% 20%,99.4% 41%,98.5% 62%,99.3% 82%,98.6% 98.6%,
+    78% 99.4%,57% 98.5%,36% 99.4%,16% 98.6%,1.2% 99%,
+    0.4% 78%,1.3% 57%,0.5% 36%,1.1% 16%
+  );
+  box-shadow:0 9px 20px rgba(70,81,63,.13),0 2px 4px rgba(70,81,63,.06);
+  border-radius:2px 2px 3px 2px;
+}
+/* soft folded corner */
+.paper-edge::after{
+  content:"";position:absolute;top:0;right:0;
+  width:26px;height:26px;
+  background:linear-gradient(225deg,#E4D8B7 0 50%,rgba(228,216,183,0) 51%);
+  clip-path:polygon(100% 0,100% 100%,0 0);
+  opacity:.85;
+}
+/* content layer above the paper */
+.sticky>*:not(.paper-edge){position:relative;z-index:1;}
+.sticky .ov-eyebrow{color:#9A946F;}
+.sticky .fx-title{font-size:16px;margin-top:9px;letter-spacing:.01em;}
+.sticky .fx-sub{font-size:10px;margin-top:3px;}
+.sticky .fx-rate-row{margin-top:13px;gap:6px;}
+.sticky .fx-rate{font-size:29px;}
+.sticky .fx-chg-row{margin-top:7px;}
+.sticky .fx-stats{margin-top:12px;}
+.sticky .fs-k,.sticky .fs-v{font-size:10px;}
+.sticky .fx-meta{margin-top:11px;padding-top:9px;font-size:9px;line-height:1.6;}
+.fx-updated{display:block;margin-top:3px;color:#9A946F;}
+.sticky .ob-head{padding-bottom:9px;}
+.sticky .ob-title{font-size:15px;}
+.sticky .ob-link{
+  grid-template-columns:58px minmax(0,1fr) 0;
+  gap:8px;padding:7px 0;
+}
+.sticky .ob-date{font-size:9.5px;letter-spacing:-.01em;}
+.sticky .ob-t{font-size:11px;line-height:1.35;white-space:normal;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.sticky .ob-src{display:none;}
+.sticky .ob-foot{margin-top:8px;font-size:9px;}
+
+/* ---- 10.6 desktop: all nine on one screen -------------------------------- */
+@media (min-width:1200px) and (min-height:760px){
+  body.page-monitor main.wrap{padding-top:14px;}
+  .fh-head{padding-bottom:8px;margin-bottom:9px;}
+  .fh-title{font-size:22px;}
+  .fund-grid-home{gap:10px;}
+  .fund-card.fc-compact{padding:9px 13px 8px;}
+  .fc-nav{margin-top:6px;}
+  .fc-metrics{margin-top:6px;}
+  .fc-invest{margin-top:6px;padding-top:5px;}
+  .fc-metric{padding:1.5px 0;}
+}
+@media (min-width:1200px) and (max-height:820px){
+  body.page-monitor main.wrap{padding-top:9px;}
+  .fh-head{padding-bottom:5px;margin-bottom:6px;}
+  .fh-title{font-size:20px;}
+  .fh-meta{margin-top:3px;}
+  .fund-grid-home{gap:7px;}
+  .fund-card.fc-compact{padding:6px 11px 5px;}
+  .fc-nav{margin-top:4px;}
+  .fc-metrics{margin-top:4px;display:grid;grid-template-columns:1fr 1fr;column-gap:12px;}
+  .fc-metric{padding:.5px 0;}
+  .fc-metric:nth-child(5){grid-column:1 / -1;}
+  .fc-invest{margin-top:4px;padding-top:4px;}
+  .fc-foot{margin-top:3px;padding-top:3px;}
+}
+
+/* ---- 10.7 responsive ----------------------------------------------------- */
+@media (max-width:1100px){
+  .fund-grid-home{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+}
+@media (max-width:620px){
+  .fund-grid-home{grid-template-columns:1fr!important;}
+  .hand-clip{width:48px;height:34px;}
+  .notes{width:auto;}
+}
+
+/* ==========================================================================
+   11. FINAL LAYOUT — dynamic full-viewport 3×3, hand-drawn details, easter egg.
+   Overrides section 10. No font is shrunk to force a fit; row height is
+   derived from the actual viewport (100dvh), so 1536×864 and other common
+   desktop sizes all fill one screen with no vertical scrollbar.
+   ========================================================================== */
+
+/* ---- 11.1 page shell: exactly one viewport on desktop ------------------- */
+body.page-monitor{height:100dvh;overflow:hidden;}
+body.page-monitor main.wrap{
+  height:100dvh;
+  max-width:none;
+  padding:0 clamp(22px,3.2vw,56px);
+  display:flex;flex-direction:column;
+}
+body.page-monitor main.wrap #viewOverview{flex:1;min-height:0;display:flex;}
+/* The plant/data-management entry stays available but never consumes grid
+   height: it is pinned to the bottom-right corner, behind the cards. */
+body.page-monitor .app-footer{
+  position:fixed;right:clamp(10px,1.6vw,26px);bottom:8px;
+  margin:0;padding:0;border:0;z-index:1;
+}
+body.page-monitor .ft-plant{display:block;opacity:.72;}
+
+.fund-home{position:relative;width:100%;height:100%;display:flex;flex-direction:column;min-height:0;}
+/* Top strip carries nothing but the little clip (absolute, top-right). */
+.fund-home .fh-head{
+  position:absolute;top:0;right:0;z-index:30;
+  padding:0;margin:0;height:auto;
+}
+.fund-home .fh-head .clip-rail{margin:0;}
+
+/* ---- 11.2 the 3×3 grid: dynamic rows, fills the viewport ---------------- */
+.fund-grid-home{
+  flex:1;min-height:0;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:repeat(3,minmax(0,1fr));
+  gap:clamp(8px,1vw,12px);
+  align-content:stretch;
+  padding:6px 0 10px;
+}
+.fund-card.fc-compact{
+  height:100%;min-height:0;
+  display:flex;flex-direction:column;
+  padding:clamp(8px,1.1vh,15px) clamp(11px,1.15vw,18px);
+  gap:0;
+  overflow:hidden;
+}
+
+/* ---- 11.3 card: code + NAV are the two hero values ---------------------- */
+.fc-compact .fc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.fc-code{position:relative;display:inline-flex;align-items:center;gap:2px;
+  font-size:clamp(20px,1.7vw,26px);font-weight:650;letter-spacing:-.02em;line-height:1.05;}
+.fc-type{font-size:9px;letter-spacing:.1em;color:var(--muted);
+  border:1px solid var(--line);padding:2px 6px;border-radius:2px;}
+.fc-compact .fc-sub{margin-top:2px;}
+.fc-mgr{font-size:clamp(9px,.78vw,11px);color:var(--muted);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;}
+.fc-nav{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin-top:auto;padding-top:clamp(4px,.8vh,10px);}
+.fc-nav-k{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);}
+.fc-price{font-size:clamp(17px,1.5vw,23px);line-height:1.05;letter-spacing:-.025em;}
+
+/* ---- 11.4 Fund Size | Investors on one row, equal weight ---------------- */
+.fc-pair{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  margin-top:clamp(4px,.7vh,8px);padding-top:clamp(4px,.7vh,8px);
+  border-top:1px solid var(--line-soft);
+}
+.fc-pair-cell{display:flex;flex-direction:column;gap:1px;}
+.fc-pair .fm-k{font-size:9px;letter-spacing:.05em;color:var(--muted);}
+.fc-pair .fm-v{font-size:clamp(12px,1.05vw,15px);font-weight:600;color:var(--ink-strong);line-height:1.15;}
+/* GSYF hairline only; no heavy RAA frame. */
+.fund-card--gsyf{border-top:2px solid #A98C55;}
+
+/* ---- 11.5 four returns in a 2×2 grid ------------------------------------ */
+.fc-returns{
+  display:grid;grid-template-columns:1fr 1fr;
+  grid-template-rows:auto auto;
+  column-gap:10px;row-gap:clamp(2px,.5vh,7px);
+  margin-top:clamp(4px,.7vh,8px);padding-top:clamp(4px,.7vh,8px);
+  border-top:1px solid var(--line-soft);
+}
+.fc-ret{display:flex;flex-direction:column;gap:1px;min-width:0;}
+.fc-ret .fm-k{font-size:9px;letter-spacing:.02em;color:var(--muted);}
+.fc-ret .fm-v{font-size:clamp(11px,.95vw,14px);font-weight:600;line-height:1.15;}
+.fc-ret .fm-v.pos{color:var(--pos);}
+.fc-ret .fm-v.neg{color:var(--neg);}
+.fc-ret .fm-v.flat,.fc-ret .fm-v.na{color:var(--na);}
+
+/* ---- 11.6 compact footer row (detail affordance) ------------------------ */
+.fc-compact .fc-foot{
+  margin-top:auto;padding-top:clamp(3px,.5vh,6px);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.fc-cta{font-size:9px;letter-spacing:.06em;color:var(--muted);}
+.fc-arrow{font-size:12px;color:var(--muted);}
+
+/* ---- 11.7 RAA crown: tilted on the RIGHT of the letters ----------------- */
+.raa-crown-wrap{
+  position:absolute;left:auto;right:-13px;top:-11px;
+  width:17px;height:11px;
+  transform:rotate(16deg);
+  pointer-events:none;
+}
+.raa-crown{width:17px;height:11px;display:block;overflow:visible;}
+.fund-card--raa{border-color:var(--line);box-shadow:none;}
+
+/* ---- 11.8 background leaves + hidden firework wish ---------------------- */
+.bg-leaves{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg-leaf{position:absolute;width:40px;height:56px;opacity:.55;pointer-events:none;}
+.bg-leaf--egg{opacity:.6;cursor:pointer;pointer-events:auto;}
+.bg-leaf--egg:hover{opacity:.85;}
+.egg-burst{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;}
+.egg-burst path,.egg-burst circle{animation:eggPop .55s ease-out both;}
+@keyframes eggPop{0%{opacity:0;transform:scale(.4)}35%{opacity:1}100%{opacity:.9;transform:scale(1)}}
+.egg-wish{
+  position:absolute;left:50%;top:52%;transform:translate(-50%,-46%);
+  z-index:7;pointer-events:none;
+  font-family:"Songti SC","STSong","SimSun",serif;
+  font-size:clamp(15px,1.5vw,20px);letter-spacing:.08em;color:var(--ink-strong);
+  opacity:0;transition:opacity .5s ease,transform .5s ease;
+  white-space:nowrap;
+}
+.egg-wish.show{opacity:1;transform:translate(-50%,-50%);}
+
+/* ---- 11.9 notes: keep old paper look, show source, hide date ------------ */
+.sticky .ob-link{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;}
+.sticky .ob-src{display:block;font-size:9px;color:#9A946F;white-space:nowrap;}
+.sticky .ob-date{display:none;}
+.sticky .ob-foot{min-height:0;}
+.fx-updated{display:none;}
+
+/* ---- 11.10 short viewports: keep type legible, let it scroll ------------ */
+@media (min-width:1101px) and (max-height:620px){
+  body.page-monitor{height:auto;overflow:auto;}
+  body.page-monitor main.wrap{height:auto;}
+  .fund-grid-home{grid-template-rows:none;}
+  .fund-card.fc-compact{height:auto;min-height:340px;}
+}
+/* tablet / mobile: normal vertical scroll, no forced 3×3 */
+@media (max-width:1100px){
+  body.page-monitor{height:auto;overflow:auto;}
+  body.page-monitor main.wrap{height:auto;display:block;padding-bottom:64px;}
+  body.page-monitor .app-footer{position:static;margin-top:20px;}
+  .fund-grid-home{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:none;gap:12px;
+  }
+  .fund-card.fc-compact{height:auto;min-height:300px;}
+}
+@media (max-width:620px){
+  .fund-grid-home{grid-template-columns:1fr!important;}
+  .fund-card.fc-compact{min-height:0;}
+  .fc-price{font-size:20px;}
 }
 
 
-/* ---------------------------------------------------------------------------
-   2. 版式与布局示例（默认全部注释掉；删掉前后的注释即可生效）
-   --------------------------------------------------------------------------- */
+/* ==========================================================================
+   12. PAGE REBUILD — one page, clear component responsibilities.
+   Replaces the old "quality layout" section, which had grown into a pile of
+   overrides that fought each other (a right-hand notes column squeezed the
+   grid, cards clipped their own numbers, the clip and the plant drifted into
+   card territory).
 
-/* 页面左右留白与最大宽度
-.wrap{ max-width: 1440px; padding: 0 48px; }
-*/
+   Responsibilities are now explicit and never shared:
+     main.wrap      page shell: centred 1440 content column + 40-48px gutters
+     .fund-home     positioning context for the two page-level decorations
+     .fund-grid-home  ONLY lays out the nine cards (always full width)
+     .fund-card     ONLY holds one fund's five data layers
+     .fh-head       ONLY the clip trigger (top-right, page level)
+     .notes         ONLY the two floating notes (absolute, out of flow)
+     .app-footer    ONLY the seed->plant data-management entry (bottom-right)
+   Nothing decorative is ever a child of the grid, and nothing decorative is
+   allowed to change a card's width, height or position.
+   ========================================================================== */
 
-/* 顶部标题栏高度 */
-/* .header-inner{ min-height: 78px; } */
+/* ---- 12.1 page shell: centred column, real breathing room ---------------- */
+body.page-monitor{height:100dvh;overflow:hidden;}
 
-/* 系统名称与中文副标题
-.brand-line1{ font-size: 16px; font-weight: 650; }
-.brand-line1 span{ font-size: 13px; font-weight: 400; }
-*/
+body.page-monitor main.wrap{
+  box-sizing:border-box;
+  width:100%;
+  max-width:1536px;                        /* 1440 content + 2 × 48 gutter */
+  margin:0 auto;
+  height:100dvh;
+  padding:clamp(28px,3.2vh,36px) clamp(46px,3.1vw,48px);
+  display:flex;flex-direction:column;
+}
+body.page-monitor main.wrap #viewOverview{
+  flex:1;min-height:0;min-width:0;display:flex;
+}
 
-/* 右上角北京时间
-.hm-today{ font-size: 13px; letter-spacing: 0.06em; }
-*/
+/* ---- 12.2 fund home: grid + two absolutely positioned decorations -------- */
+.fund-home{
+  position:relative;
+  flex:1;min-height:0;min-width:0;width:100%;
+  display:flex;flex-direction:column;
+}
 
-/* 总览页四张卡片：列数、间距、内边距、底色
-.fund-grid{ grid-template-columns: repeat(4, minmax(0,1fr)); gap: 18px; }
-.fund-grid-overview{ margin: 34px 0 0; }
-.fund-card{ padding: 20px 20px 16px; background: var(--card); border: 1px solid var(--line); }
-.fund-card:hover{ background: #f0f5fb; }
-*/
+/* ---- 12.3 the 3×3 grid: full width, always. Never yields space. ---------- */
+.fund-grid.fund-grid-home{
+  flex:1 1 auto;min-width:0;min-height:0;
+  width:100%;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:repeat(3,minmax(0,1fr));
+  gap:clamp(12px,1vw,16px);
+  align-content:stretch;
+  padding:0;
+  margin:0;
+}
 
-/* 卡片里的基金代码与净值数字
-.fc-code{ font-size: 24px; }
-.fc-price{ font-size: 23px; }
-*/
+/* ---- 12.4 the card: warm paper sheet, five stacked layers ---------------- */
+.fund-card.fc-compact{
+  position:relative;
+  display:flex;flex-direction:column;
+  height:100%;min-height:0;min-width:0;
+  padding:clamp(11px,1.5vh,18px) clamp(16px,1.4vw,22px);
+  /* V2: reuse the EXACT same paper resource as the page body / detail pages —
+     the same original.webp texture, the same multiply blend. Only the tint is
+     a touch lighter so the card reads as a sheet resting on the desk, never
+     as a whiter panel that breaks the warm editorial surface. */
+  background-color:#F7F2E6;
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;
+  background-blend-mode:multiply;
+  border:1px solid #DED8C7;
+  box-shadow:0 1px 2px rgba(70,81,63,.03);
+  text-decoration:none;color:inherit;
+  /* Never clip a number. Content is sized to fit; if a viewport is unusually
+     short the whole page switches to scrolling instead of cropping data. */
+  overflow:visible;
+  transition:border-color .2s ease,background-color .2s ease,
+             transform .2s ease,box-shadow .2s ease;
+}
+.fund-card.fc-compact:hover,
+.fund-card.fc-compact:focus-visible{
+  background-color:#FAF6EC;
+  border-color:#D2CCB8;
+  transform:translateY(-1px);
+  box-shadow:0 3px 10px rgba(70,81,63,.07);
+}
+.fund-card--gsyf{border-top:1.5px solid #B49B6C;}
+.fund-card--raa{border-color:var(--line);}
 
-/* 详情页三个模块的宽度比例（左 / 中 / 右）
-.detail-grid{ grid-template-columns: minmax(0,0.98fr) minmax(0,2fr) minmax(0,1.2fr); }
-*/
+/* ---- layer 1 · identity: code + manager | GYF / GSYF --------------------- */
+.fc-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:10px;flex:0 0 auto;
+}
+.fc-ident{display:flex;flex-direction:column;gap:3px;min-width:0;overflow:visible;}
+.fc-code{
+  position:relative;display:inline-block;
+  font-size:clamp(22px,1.85vw,27px);font-weight:650;
+  letter-spacing:-.025em;line-height:1.02;color:var(--ink-strong);
+}
+.fc-mgr{
+  font-size:clamp(9.5px,.82vw,11px);letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.fc-type{
+  flex:0 0 auto;font-size:9px;letter-spacing:.1em;line-height:1.35;
+  color:var(--muted);border:1px solid var(--line);
+  padding:2px 7px;border-radius:2px;background:rgba(255,255,255,.42);
+}
 
-/* 模块标题
-.ph-title{ font-size: 15px; }
-.ph-cn{ font-size: 11px; }
-*/
+/* ---- layer 2 · latest NAV: label left, value right ----------------------- */
+.fc-navrow{
+  display:flex;align-items:baseline;justify-content:space-between;
+  gap:10px;margin-top:clamp(8px,1.2vh,15px);flex:0 0 auto;
+}
+.fc-navrow .fc-k{
+  font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+}
+.fc-navv{
+  font-size:clamp(18px,1.55vw,23px);font-weight:600;
+  letter-spacing:-.025em;line-height:1.05;color:var(--ink-strong);
+  white-space:nowrap;
+}
+.fc-navv.na{color:var(--na);}
 
-/* 环形图尺寸（改这里时 SVG 的 viewBox 会自动缩放）
-.donut-wrap, .donut-wrap svg{ width: 214px; height: 214px; }
-*/
+/* ---- layers 3-5 · one ledger block that fills the lower half -------------
+   The block takes all remaining height and distributes its three rows evenly,
+   so a tall card never opens a dead hole between the NAV and the metrics. */
+.fc-data{
+  flex:1 1 auto;min-height:0;
+  margin-top:clamp(7px,1.1vh,14px);
+  display:flex;flex-direction:column;
+}
+/* Each ledger row owns an equal third of the block and centres its content
+   between the hairlines, so the numbers sit in the middle of their row
+   instead of hugging the line above them. */
+.fc-duo{
+  flex:1 1 0;min-height:0;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-items:center;
+  column-gap:0;
+  padding:0;
+}
+.fc-duo+.fc-duo{margin-top:0;}
+.fc-duo:first-child{border-top:1px solid var(--line-soft);}
+.fc-duo:nth-child(2){border-top:1px solid var(--line-soft);}
 
-/* 官方数据入口区域
-.ob-grid{ grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; }
-.ob-v a{ font-size: 11.5px; }
-*/
+/* A single hairline splits the two metrics of each row; numbers stay flush
+   to their own column's right edge. */
+.fc-cell{
+  display:flex;align-items:baseline;justify-content:space-between;
+  gap:8px;min-width:0;
+}
+.fc-cell:first-child{padding-right:15px;}
+.fc-cell+.fc-cell{border-left:1px solid var(--line-soft);padding-left:15px;}
+.fc-k{
+  font-size:9.5px;letter-spacing:.02em;line-height:1.3;
+  color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+.fc-v{
+  flex:0 0 auto;text-align:right;
+  font-size:clamp(13px,1.02vw,16px);font-weight:600;line-height:1.15;
+  color:var(--ink-strong);white-space:nowrap;
+}
+.fc-v.pos{color:var(--pos);}
+.fc-v.neg{color:var(--neg);}
+.fc-v.flat{color:var(--flat);}
+.fc-v.na{color:var(--na);}
 
-/* 页脚管理入口（监控页唯一的辅助链接）
-.app-footer{ margin-top: 40px; padding: 16px 0 30px; }
-*/
+/* ---- 12.5 RAA crown: readable, tilted, resting on the letters ------------ */
+.raa-crown-wrap{
+  position:absolute;left:100%;margin-left:-38px;top:-7px;
+  width:32px;height:21px;
+  transform:rotate(17deg);
+  pointer-events:none;
+}
+.raa-crown{width:32px;height:21px;display:block;overflow:visible;}
 
+/* ---- 12.6 clip trigger: page level, pinned to the same right edge as the
+   plant below it, always inside the outer gutter. Never inside a card. ----- */
+.fund-home .fh-head{
+  position:fixed;top:8px;right:10px;z-index:70;
+  margin:0;padding:0;height:auto;border:0;
+  line-height:0;
+}
+.fund-home .fh-head .clip-rail{margin:0;line-height:0;}
+.clip-toggle{
+  display:block;padding:1px;margin:0;
+  background:none;border:0;line-height:0;
+  transition:transform .22s ease;
+}
+.clip-toggle:hover{transform:translateY(1px) rotate(-1.2deg);}
+.clip-toggle:focus-visible{outline:1px solid #9CA98C;outline-offset:4px;}
+.hand-clip{width:34px;height:26px;display:block;overflow:visible;filter:none;}
+.clip-rail.open .hand-clip{transform:translateY(1px) rotate(-1deg);}
 
-/* ---------------------------------------------------------------------------
-   3. 自由发挥区：可以直接写自己的 CSS 规则，例如
-   --------------------------------------------------------------------------- */
+/* ---- 12.7 the two notes: floating, side by side, out of the grid flow ----
+   Pinned to the same right edge as the clip, so they read as two sheets the
+   clip is holding. Their footprint is exactly one grid cell (one column wide
+   and one row tall, plus the outer gutter), so they rest on the last cell of
+   the first row instead of slicing a card in half — and the grid geometry
+   never changes by a single pixel. ---------------------------------------- */
+.notes{
+  --g:clamp(12px,1vw,16px);              /* grid gap */
+  --G:clamp(46px,3.1vw,48px);            /* inner gutter of the page column */
+  --M:calc(max((100vw - 1536px) / 2, 0px) + var(--G)); /* true right margin */
+  --col:calc((min(100vw,1536px) - 2*var(--G) - 2*var(--g)) / 3);
+  position:fixed;
+  top:clamp(28px,3.2vh,36px);
+  right:10px;
+  height:clamp(286px,36vh,360px);
+  z-index:60;
+  /* left edge lands exactly on the third column, right edge on the clip */
+  /* The notes deliberately span two grid columns and may cover cards.  This
+     gives both real-paper sheets readable line lengths without moving the 3×3 grid. */
+  width:calc(2 * var(--col) + var(--g) - 4px);
+  padding:0;                             /* kill the legacy 6/8/22 padding */
+  display:flex;flex-direction:row;align-items:stretch;
+  gap:0;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(-9px);
+  transition:opacity .24s ease,
+             transform .32s cubic-bezier(.2,.75,.3,1),
+             visibility .32s;
+}
+.notes.open{
+  opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);
+}
 
-/* .fund-card{ border-left: 2px solid var(--ink); } */
-/* .dh-code{ font-size: 44px; letter-spacing: -0.04em; } */
-/* .ret-card{ min-height: 118px; } */
+/* Each sheet: compact, warm oatmeal paper, hand-drawn edge, light shadow. */
+.sticky{
+  position:relative;flex:1 1 0;min-width:0;height:100%;
+  margin-top:0;
+  padding:18px 20px 16px;
+  background:transparent;border:0;box-shadow:none;
+}
+.sticky--fx{transform:rotate(-.55deg);}
+/* the second sheet laps over the first so the page never peeks through the
+   seam between two slightly rotated papers */
+.sticky--brief{transform:rotate(.45deg);margin-left:-7px;}
+
+/* Lighter, warmer paper than the old khaki note: the same warm ivory stock as
+   the page, but clearly lighter so it reads as a separate sheet on top. */
+.paper-edge{
+  background-color:#F4EBD8;
+  background-image:
+    url('/static/img/note-paper-fibre.svg?v=1'),
+    linear-gradient(142deg,#F8F1E4 0%,#F2E8D5 62%,#EEE2CD 100%);
+  background-blend-mode:multiply,normal;
+  background-size:480px 360px,cover;
+  clip-path:polygon(0.5% 1.1%,17% 0.35%,36% 0.9%,56% 0.25%,75% .85%,93% .45%,99.15% 1.45%,98.65% 20%,99.25% 42%,98.55% 64%,99.2% 83%,98.7% 98.8%,78% 99.35%,57% 98.7%,36% 99.25%,16% 98.65%,1.1% 99%,.45% 78%,1.05% 57%,.4% 36%,.95% 16%);
+  box-shadow:0 8px 17px rgba(71,65,45,.13),0 1px 3px rgba(71,65,45,.06);
+}
+.paper-edge::after{width:18px;height:18px;opacity:.38;}
+.sticky>*:not(.paper-edge){position:relative;z-index:1;}
+
+.sticky .ov-eyebrow{color:#8B8458;font-size:8.5px;letter-spacing:.13em;}
+.sticky .fx-title{font-size:15px;margin-top:6px;letter-spacing:.015em;}
+.sticky .fx-sub{font-size:9.5px;margin-top:3px;}
+.sticky .fx-rate-row{margin-top:14px;gap:5px;}
+.sticky .fx-rate{font-size:27px;}
+.sticky .fx-chg-row{margin-top:6px;font-size:10px;}
+.sticky .fx-stats{margin-top:12px;}
+.sticky .fs-k,.sticky .fs-v{font-size:9.5px;}
+.sticky .fx-meta{margin-top:10px;padding-top:7px;font-size:8.5px;line-height:1.42;}
+.sticky .fx-src-link{font-size:8.5px;line-height:1.4;}
+.sticky .ob-head{padding-bottom:12px;}
+.sticky .ob-title{font-size:14px;}
+.sticky .ob-link{display:block;padding:7px 0;}
+.sticky .ob-t{
+  display:block;
+  font-size:10.5px;line-height:1.32;white-space:normal;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+}
+.sticky .ob-meta{
+  display:flex;align-items:baseline;gap:4px;
+  margin-top:3px;font-size:8.5px;color:#8E8763;
+}
+.sticky .ob-src{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.sticky .ob-dot{opacity:.55;flex:0 0 auto;}
+.sticky .ob-date{display:inline;flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.sticky .ob-foot{margin-top:7px;font-size:8.5px;}
+.fx-updated{display:none;}
+
+/* The sheets are one cell tall, so the text is distributed across the whole
+   page instead of pooling at the top and leaving a dead band underneath. */
+.sticky{display:flex;flex-direction:column;}
+.sticky .fx-stats{margin-top:auto;}
+.sticky .fx-meta{margin-top:10px;}
+.sticky .ob-list{
+  display:flex;flex-direction:column;justify-content:flex-start;
+  flex:1 1 auto;min-height:0;
+}
+/* deeper ink on the notes so the small type still reads at 1:1 */
+.sticky .ov-eyebrow{color:#8B8458;}
+.sticky .ob-meta{color:#79724C;}
+.sticky .ob-src,.sticky .ob-date{color:#79724C;}
+.sticky .fx-meta{color:#6E6847;}
+
+/* Shorter desktop viewports get a cell that is ~225px tall; tighten the type
+   so the four brief items and the FX table still fit inside it. */
+@media (min-width:1101px) and (max-height:860px){
+  .sticky{padding:9px 11px 9px;}
+  .sticky .fx-title{font-size:13px;}
+  .sticky .fx-sub{font-size:8.5px;}
+  .sticky .fx-rate{font-size:20px;}
+  .sticky .fx-chg-row{margin-top:2px;font-size:9px;}
+  .sticky .fs-k,.sticky .fs-v{font-size:8.5px;}
+  .sticky .fx-meta{font-size:7.5px;line-height:1.35;}
+  .sticky .ob-title{font-size:12px;}
+  .sticky .ob-link{padding:3px 0;}
+  .sticky .ob-t{font-size:9.5px;line-height:1.24;}
+  .sticky .ob-meta{font-size:7.5px;margin-top:1px;}
+  .sticky .ob-foot{font-size:7.5px;}
+}
+
+/* ---- 12.8 seed -> plant: page level, inside the bottom-right gutter ------ */
+body.page-monitor .app-footer{
+  position:fixed;left:auto;top:auto;right:10px;bottom:8px;
+  width:auto;max-width:none;margin:0;padding:0;border:0;
+  background:none;z-index:5;
+}
+body.page-monitor .ft-plant{display:block;line-height:0;opacity:.85;}
+body.page-monitor .plant-art{width:32px;height:45px;display:block;}
+
+/* ---- 12.9 background leaves + leaf easter egg ----------------------------
+   The leaf layer is fixed to the viewport and lives in the page's outer
+   gutters — the only band on this layout that no card can cover. That is
+   what makes the special leaves genuinely clickable instead of buried. */
+.bg-leaves{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;}
+.bg-leaf{position:absolute;width:24px;height:32px;opacity:.5;pointer-events:none;}
+.bg-leaf--egg{opacity:.72;pointer-events:auto;}
+.bg-leaf--egg:hover{opacity:.92;}
+.bg-leaf--egg:active{opacity:1;}
+.egg-burst{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:75;}
+.egg-burst path,.egg-burst circle{animation:eggPop .55s ease-out both;}
+.egg-wish{
+  position:absolute;left:50%;top:52%;transform:translate(-50%,-46%);z-index:78;
+  pointer-events:none;font-family:"Songti SC","STSong","SimSun",serif;
+  font-size:clamp(15px,1.5vw,20px);letter-spacing:.08em;color:var(--ink-strong);
+  opacity:0;transition:opacity .5s ease,transform .5s ease;white-space:nowrap;
+}
+.egg-wish.show{opacity:1;transform:translate(-50%,-50%);}
+
+/* ---- 12.10 short viewports scroll instead of cropping data --------------- */
+@media (min-width:1101px) and (max-height:700px){
+  body.page-monitor{height:auto;overflow:auto;}
+  body.page-monitor main.wrap{height:auto;min-height:100dvh;}
+  .fund-grid.fund-grid-home{grid-template-rows:none;}
+  .fund-card.fc-compact{height:auto;min-height:236px;}
+}
+
+/* ---- 12.11 tablet: two columns, decorations return to normal flow -------- */
+@media (max-width:1100px){
+  body.page-monitor{height:auto;overflow:auto;}
+  body.page-monitor main.wrap{
+    height:auto;min-height:100dvh;
+    padding:24px 24px 72px;display:block;max-width:none;
+  }
+  .fund-home{display:block;}
+  .fund-grid.fund-grid-home{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-rows:none!important;
+    grid-auto-rows:min-content;
+    align-content:start;
+    gap:12px;
+  }
+  .fund-card.fc-compact{height:auto;min-height:232px;}
+  .fc-data{flex:0 0 auto;min-height:auto;}
+  .fc-duo{flex:0 0 auto;min-height:auto;padding:clamp(8px,1.1vh,12px) 0;}
+  .fund-home .fh-head{
+    position:static;display:flex;justify-content:flex-end;
+    transform:none;margin-bottom:10px;
+  }
+  .notes{
+    position:static;display:none;margin-top:18px;
+    opacity:1;visibility:visible;transform:none;
+  }
+  .notes.open{display:flex;}
+  .sticky{width:auto;flex:1 1 0;}
+  .sticky--fx,.sticky--brief{transform:none;}
+  body.page-monitor .app-footer{right:10px;bottom:10px;}
+  /* No 48px gutters down here, so the margin leaves would sit on the cards. */
+  .bg-leaves{display:none;}
+}
+
+/* ---- 12.12 phone: single column ---------------------------------------- */
+@media (max-width:620px){
+  body.page-monitor main.wrap{padding:18px 16px 68px;}
+  .fund-grid.fund-grid-home{
+    grid-template-columns:1fr!important;
+    grid-template-rows:none!important;
+    grid-auto-rows:min-content;
+    align-content:start;
+  }
+  .fund-card.fc-compact{height:auto;min-height:0;padding:16px 18px;}
+  .fc-data{flex:0 0 auto;min-height:auto;}
+  .fc-duo{flex:0 0 auto;min-height:auto;padding:clamp(8px,1.1vh,12px) 0;}
+  .fc-code{font-size:23px;}
+  .fc-navv{font-size:20px;}
+  .notes{flex-direction:column;height:auto;}
+  .sticky{width:auto;flex:0 0 auto;height:auto;}
+  body.page-monitor .plant-art{width:26px;height:36px;}
+}
+
+/* ==========================================================================
+   13. V2 — minimal text entries replace the hand-drawn clip + paper notes.
+   Two quiet text buttons live in the top-right gutter. Opening one reveals a
+   single light panel while the 3×3 grid dims into the background; the grid's
+   DOM, position and size never change. Panels carry REAL data dates, fetch
+   times, sources and explicit failure states (V2 transparency). Loaded last
+   so it overrides every legacy .clip / .notes / .sticky rule above.
+   ========================================================================== */
+
+/* ---- 13.1 the two text entries ------------------------------------------- */
+.fund-home .fh-head{
+  position:fixed;top:clamp(16px,2.2vh,26px);right:clamp(46px,3.1vw,48px);
+  z-index:70;margin:0;padding:0;height:auto;border:0;line-height:1.4;
+}
+.info-entries{
+  display:flex;align-items:center;gap:9px;
+  font-family:"Noto Serif SC","Songti SC",serif;
+}
+.info-entry{
+  appearance:none;-webkit-appearance:none;background:none;border:0;
+  margin:0;padding:2px 0;cursor:pointer;
+  font:inherit;font-size:12px;letter-spacing:.1em;
+  color:var(--muted);
+  border-bottom:1px solid transparent;
+  transition:color .2s ease,border-color .2s ease;
+}
+.info-entry:hover,.info-entry:focus-visible{
+  color:var(--ink-strong);border-bottom-color:#9CA98C;outline:none;
+}
+.info-entry[aria-expanded="true"]{
+  color:var(--ink-strong);border-bottom-color:var(--ink-soft);
+}
+.info-entry-sep{color:var(--line);font-size:12px;line-height:1;}
+
+/* ---- 13.2 overlay shell: backdrop + panels, only one panel visible ------- */
+.info-panels{
+  position:fixed;inset:0;z-index:80;
+  pointer-events:none;visibility:hidden;opacity:0;
+  transition:opacity .22s ease,visibility .22s;
+}
+.info-panels.open{pointer-events:auto;visibility:visible;opacity:1;}
+.info-panel-backdrop{
+  position:absolute;inset:0;background:rgba(244,239,226,.34);
+  backdrop-filter:blur(.5px);-webkit-backdrop-filter:blur(.5px);
+}
+/* The grid dims but never moves, resizes or reflows — nothing is "covered"
+   in the sense of a half-hidden card; the whole surface simply recedes. */
+.fund-home.info-open .fund-grid-home{
+  opacity:.24;filter:blur(1px);pointer-events:none;
+  transition:opacity .28s ease,filter .28s ease;
+}
+.fund-grid-home{transition:opacity .28s ease,filter .28s ease;}
+
+/* ---- 13.3 the light panel: same paper as the page, thin rule, soft lift -- */
+.info-panel{
+  position:absolute;
+  top:clamp(58px,7vh,80px);right:clamp(46px,3.1vw,48px);
+  width:min(392px,calc(100vw - 32px));
+  max-height:calc(100dvh - 96px);
+  box-sizing:border-box;overflow:auto;
+  padding:24px 26px 22px;
+  background-color:#F8F3E7;
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;background-blend-mode:multiply;
+  border:1px solid #DED8C7;
+  box-shadow:0 10px 30px rgba(70,81,63,.10),0 1px 3px rgba(70,81,63,.05);
+  display:none;
+  transform:translateY(-8px);
+  opacity:0;
+  transition:transform .28s cubic-bezier(.2,.75,.3,1),opacity .24s ease;
+}
+.info-panels.open .info-panel{
+  transform:translateY(0);opacity:1;
+}
+.info-panels[data-active="fx"] .info-panel[data-panel-body="fx"],
+.info-panels[data-active="brief"] .info-panel[data-panel-body="brief"]{
+  display:block;
+}
+.info-close{
+  position:absolute;top:10px;right:14px;
+  appearance:none;background:none;border:0;cursor:pointer;
+  font-size:20px;line-height:1;color:var(--muted);
+  padding:2px 6px;
+}
+.info-close:hover,.info-close:focus-visible{color:var(--ink-strong);outline:none;}
+
+/* ---- 13.4 panel type ----------------------------------------------------- */
+.info-panel .ov-eyebrow{font-size:9px;letter-spacing:.16em;color:#9A946F;}
+.info-panel .fx-title,.info-panel .ob-title{
+  margin:8px 0 0;font-size:17px;font-weight:600;
+  letter-spacing:.02em;color:var(--ink-strong);
+}
+.info-panel .fx-sub{margin-top:4px;font-size:11px;color:var(--muted);}
+.info-panel .fx-rate-row{display:flex;align-items:baseline;gap:8px;margin-top:20px;flex-wrap:wrap;}
+.info-panel .fx-eq{font-size:13px;color:var(--muted);}
+.info-panel .fx-rate{font-size:38px;font-weight:600;color:var(--ink-strong);letter-spacing:-.038em;line-height:1;}
+.info-panel .fx-ccy{font-size:14px;color:var(--muted);}
+.info-panel .fx-chg-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;font-size:12px;}
+.info-panel .fx-chg{font-size:14px;font-weight:600;}
+.info-panel .fx-chg-k{color:var(--muted);}
+.info-panel .fx-stats{margin-top:16px;border-top:1px solid var(--line-soft);padding-top:10px;}
+.info-panel .fx-stat{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:12px;}
+.info-panel .fs-k{color:var(--muted);}
+.info-panel .fs-v{font-weight:600;color:var(--ink-strong);}
+.info-panel .fx-meta{
+  margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft);
+  display:flex;flex-direction:column;gap:4px;font-size:10.5px;color:var(--muted);
+}
+.info-panel .fx-src-link{color:var(--ink-soft);text-decoration:underline;text-underline-offset:2px;}
+.info-panel .fx-asof,.info-panel .fx-updated{color:var(--muted);}
+.info-panel .fx-updated{display:block;}
+
+/* ---- 13.5 brief list ----------------------------------------------------- */
+.info-panel .ob-head{margin-bottom:6px;}
+.info-panel .ob-list{list-style:none;margin:14px 0 0;padding:0;}
+.info-panel .ob-item{border-bottom:1px solid var(--line-soft);padding:11px 0;}
+.info-panel .ob-item:first-child{padding-top:2px;}
+.info-panel .ob-item:last-child{border-bottom:0;}
+.info-panel .ob-link{display:block;text-decoration:none;color:inherit;}
+.info-panel .ob-t{
+  display:block;font-size:12.5px;line-height:1.45;color:var(--ink-strong);
+}
+.info-panel .ob-link:hover .ob-t{color:#7A8B6B;}
+.info-panel .ob-meta{
+  display:flex;align-items:baseline;gap:5px;margin-top:5px;
+  font-size:10px;color:var(--muted);
+}
+.info-panel .ob-src{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.info-panel .ob-dot{opacity:.6;flex:0 0 auto;}
+.info-panel .ob-date{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.info-panel .ob-item--empty{color:var(--muted);font-size:12px;line-height:1.5;}
+.info-panel .ob-foot{
+  margin-top:14px;padding-top:11px;border-top:1px solid var(--line-soft);
+  display:flex;flex-direction:column;gap:3px;font-size:10px;color:var(--muted);
+}
+.info-panel .ob-status{font-weight:600;}
+.info-panel .ob-status.is-ok{color:#6E8A5E;}
+.info-panel .ob-status.is-warn{color:#B4703C;}
+.info-panel .ob-status-meta{color:var(--muted);}
+
+/* ---- 13.6 fund data status block ---------------------------------------- */
+.data-status{
+  margin-top:14px;padding:12px 14px;
+  border:1px solid var(--line-soft);
+  display:flex;flex-direction:column;gap:4px;
+}
+.data-status .ds-title{
+  font-size:9px;letter-spacing:.14em;color:#9A946F;text-transform:uppercase;
+}
+.data-status .ds-row{font-size:10.5px;color:var(--muted);}
+.data-status .ds-row b{font-weight:600;color:var(--ink-strong);}
+.data-status .ds-alert{
+  margin-top:2px;font-size:10.5px;font-weight:600;color:#B4703C;
+}
+.data-status.has-warn{border-color:#D8B79A;background:rgba(196,138,90,.06);}
+
+/* ---- 13.7 responsive ----------------------------------------------------- */
+@media (max-width:1100px){
+  .fund-home .fh-head{position:static;display:flex;justify-content:flex-end;margin-bottom:12px;}
+  .info-panel{top:64px;right:16px;width:calc(100vw - 32px);max-height:calc(100dvh - 84px);}
+  .fund-home.info-open .fund-grid-home{filter:none;}
+}
+@media (max-width:620px){
+  .info-panel{top:58px;right:16px;padding:20px 20px 18px;}
+  .info-entry{font-size:11.5px;}
+}
+
+/* ==========================================================================
+   14. V3 — two-column surface: 3×3 grid on the left, permanent market rail
+   on the right. The rail owns its own space from first paint, so opening or
+   reading FX / brief can never cover, dim or resize a fund card. Loaded last
+   so it overrides every legacy overlay (.info-panels / .fh-head / .sticky).
+   No collection-state text is rendered anywhere in this layout.
+   ========================================================================== */
+
+/* ---- 14.1 the two-column shell ------------------------------------------ */
+@media (min-width:1101px){
+  .fund-home .fund-layout{
+    flex:1 1 auto;min-width:0;min-height:0;width:100%;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(272px,22vw,340px);
+    gap:clamp(14px,1.4vw,22px);
+    padding:clamp(6px,1vh,14px) 0 clamp(4px,.7vh,10px);
+    box-sizing:border-box;
+  }
+  .fund-home .fund-grid-wrap{min-width:0;min-height:0;display:flex;}
+  .fund-home .fund-grid.fund-grid-home{
+    height:100%;min-height:0;
+    grid-template-rows:repeat(3,minmax(0,1fr));
+    gap:clamp(8px,.95vh,13px);
+  }
+  .fund-home .market-side{
+    min-width:0;min-height:0;
+    display:flex;flex-direction:column;
+    gap:clamp(11px,1.5vh,18px);
+  }
+  /* Shrink the nine sheets a touch: tighter padding + type so the grid
+     reads as a calm, complete 3×3 panel beside the market rail. */
+  .fund-home .fund-card.fc-compact{
+    padding:clamp(9px,1.15vh,14px) clamp(11px,1vw,16px);
+  }
+  .fund-home .fc-code{font-size:clamp(19px,1.5vw,24px);}
+  .fund-home .fc-navv{font-size:clamp(16px,1.3vw,20px);}
+  .fund-home .fc-v{font-size:clamp(12px,.95vw,15px);}
+  .fund-home .fc-navrow{margin-top:clamp(6px,.9vh,11px);}
+  .fund-home .fc-data{margin-top:clamp(6px,.9vh,11px);}
+}
+
+/* ---- 14.2 short desktop: still one screen, grid yields a little height --- */
+@media (min-width:1101px) and (max-height:760px){
+  .fund-home .fund-layout{padding:4px 0 2px;gap:clamp(12px,1.2vw,18px);}
+  .fund-home .fund-card.fc-compact{padding:clamp(7px,.9vh,11px) clamp(10px,.9vw,14px);}
+  .fund-home .fc-code{font-size:clamp(17px,1.35vw,21px);}
+  .fund-home .fc-navv{font-size:clamp(15px,1.15vw,18px);}
+  .fund-home .fc-v{font-size:clamp(11px,.88vw,13px);}
+  .fund-home .fc-navrow,.fund-home .fc-data{margin-top:clamp(4px,.6vh,8px);}
+}
+
+/* ---- 14.3 the market rail panels: same paper as every other surface ----- */
+.fund-home .ms-panel{
+  box-sizing:border-box;
+  background-color:#F8F3E7;
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;background-blend-mode:multiply;
+  border:1px solid #DED8C7;
+  box-shadow:0 1px 2px rgba(70,81,63,.03);
+  padding:clamp(15px,1.9vh,22px) clamp(16px,1.3vw,22px);
+}
+.fund-home .ms-fx{flex:0 0 auto;}
+.fund-home .ms-brief{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+.fund-home .ms-panel .ov-eyebrow{font-size:9px;letter-spacing:.16em;color:#9A946F;}
+.fund-home .ms-panel .fx-title,.fund-home .ms-panel .ob-title{
+  margin:8px 0 0;font-size:17px;font-weight:600;
+  letter-spacing:.02em;color:var(--ink-strong);
+}
+.fund-home .ms-panel .fx-sub{margin-top:4px;font-size:11px;color:var(--muted);}
+.fund-home .ms-panel .fx-rate-row{display:flex;align-items:baseline;gap:8px;margin-top:clamp(12px,1.8vh,20px);flex-wrap:wrap;}
+.fund-home .ms-panel .fx-eq{font-size:13px;color:var(--muted);}
+.fund-home .ms-panel .fx-rate{font-size:clamp(30px,2.6vw,38px);font-weight:600;color:var(--ink-strong);letter-spacing:-.038em;line-height:1;}
+.fund-home .ms-panel .fx-ccy{font-size:14px;color:var(--muted);}
+.fund-home .ms-panel .fx-chg-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;font-size:12px;}
+.fund-home .ms-panel .fx-chg{font-size:14px;font-weight:600;}
+.fund-home .ms-panel .fx-chg-k{color:var(--muted);}
+.fund-home .ms-panel .fx-stats{margin-top:14px;border-top:1px solid var(--line-soft);padding-top:9px;}
+.fund-home .ms-panel .fx-stat{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:12px;}
+.fund-home .ms-panel .fs-k{color:var(--muted);}
+.fund-home .ms-panel .fs-v{font-weight:600;color:var(--ink-strong);}
+.fund-home .ms-panel .fx-meta{
+  margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft);
+  font-size:10.5px;color:var(--muted);line-height:1.5;
+}
+.fund-home .ms-panel .fx-src-link{color:var(--ink-soft);text-decoration:underline;text-underline-offset:2px;}
+
+/* brief list — headline / source / real publication date only */
+.fund-home .ms-panel .ob-list{
+  list-style:none;margin:12px 0 0;padding:0;
+  min-height:0;overflow:auto;flex:1 1 auto;
+}
+.fund-home .ms-panel .ob-item{border-bottom:1px solid var(--line-soft);padding:9px 0;}
+.fund-home .ms-panel .ob-item:first-child{padding-top:0;}
+.fund-home .ms-panel .ob-item:last-child{border-bottom:0;}
+.fund-home .ms-panel .ob-link{display:block;text-decoration:none;color:inherit;}
+.fund-home .ms-panel .ob-t{display:block;font-size:12px;line-height:1.45;color:var(--ink-strong);}
+.fund-home .ms-panel .ob-link:hover .ob-t{color:#7A8B6B;}
+.fund-home .ms-panel .ob-meta{display:flex;align-items:baseline;gap:5px;margin-top:4px;font-size:10px;color:var(--muted);}
+.fund-home .ms-panel .ob-src{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fund-home .ms-panel .ob-dot{opacity:.6;flex:0 0 auto;}
+.fund-home .ms-panel .ob-date{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.fund-home .ms-panel .ob-item--empty{color:var(--muted);font-size:12px;line-height:1.5;}
+.fund-home .ms-panel .ob-foot{display:none;}
+
+/* ---- 14.4 short desktop: scroll instead of cropping ---------------------- */
+@media (min-width:1101px) and (max-height:700px){
+  body.page-monitor{height:auto;overflow:auto;}
+  body.page-monitor main.wrap{height:auto;min-height:100dvh;}
+  .fund-home .fund-layout{min-height:100dvh;}
+  .fund-home .fund-grid.fund-grid-home{grid-template-rows:none;height:auto;}
+  .fund-home .fund-card.fc-compact{height:auto;min-height:224px;}
+  .fund-home .ms-brief{overflow:visible;}
+}
+
+/* ---- 14.5 tablet: single column, market rail drops below the grid -------- */
+@media (max-width:1100px){
+  .fund-home .fund-layout{display:flex;flex-direction:column;gap:24px;width:100%;}
+  .fund-home .fund-grid-wrap{width:100%;}
+  .fund-home .fund-grid.fund-grid-home{height:auto;}
+  .fund-home .market-side{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:14px;min-height:0;
+  }
+  .fund-home .ms-brief{overflow:visible;}
+  .fund-home .ms-panel .ob-list{overflow:visible;}
+}
+@media (max-width:620px){
+  .fund-home .market-side{grid-template-columns:1fr;}
+}
+
+/* ---- 14.6 phone: prevent long official link from widening the rail ------ */
+@media (max-width:620px){
+  .fund-home .market-side{grid-template-columns:minmax(0,1fr)!important;width:100%;}
+  .fund-home .ms-panel{min-width:0;width:100%;box-sizing:border-box;}
+  .fund-home .ms-panel .fx-meta,
+  .fund-home .ms-panel .fx-src-link{overflow-wrap:anywhere;word-break:break-word;}
+}

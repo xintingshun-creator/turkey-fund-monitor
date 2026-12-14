@@ -1,0 +1,394 @@
+{
+  "generated_at": "2026-12-03T10:30:48.032363+08:00",
+  "timezone": "Asia/Shanghai",
+  "funds": [
+    {
+      "code": "RAA",
+      "official_data_date": "2026-12-02",
+      "db_data_date": "2026-12-02",
+      "fields": [
+        {
+          "label": "最新净值",
+          "official": 36.730905,
+          "db": 36.730905,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金规模",
+          "official": 1222075100.79,
+          "db": 1222075100.79,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金份额",
+          "official": 33271032.0,
+          "db": 33271032.0,
+          "verdict": "一致"
+        },
+        {
+          "label": "投资者人数",
+          "official": 63,
+          "db": 63,
+          "verdict": "一致"
+        },
+        {
+          "label": "日收益率",
+          "official": 0.0492,
+          "db": 0.0492,
+          "verdict": "一致"
+        },
+        {
+          "label": "月收益率",
+          "official": 1.4782,
+          "db": 1.4782,
+          "verdict": "一致"
+        },
+        {
+          "label": "YTD",
+          "official": 24.5579,
+          "db": 24.5579,
+          "verdict": "一致"
+        },
+        {
+          "label": "近一年收益率",
+          "official": 27.9885,
+          "db": 27.9885,
+          "verdict": "一致"
+        }
+      ],
+      "allocation": {
+        "official": [
+          {
+            "asset_class": "房地产投资 · Gayrimenkul Yatırımları",
+            "percentage": 38.98,
+            "color": "#1b3a6b",
+            "key": "gyy"
+          },
+          {
+            "asset_class": "私营部门租赁凭证 · Özel Sektör Kira Sertifikaları",
+            "percentage": 43.7,
+            "color": "#4a7bb5",
+            "key": "osks"
+          },
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 17.32,
+            "color": "#a6813f",
+            "key": "yyf"
+          }
+        ],
+        "db": [
+          {
+            "asset_class": "房地产投资 · Gayrimenkul Yatırımları",
+            "percentage": 38.98
+          },
+          {
+            "asset_class": "私营部门租赁凭证 · Özel Sektör Kira Sertifikaları",
+            "percentage": 43.7
+          },
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 17.32
+          }
+        ],
+        "verdict": "一致"
+      },
+      "nav": {
+        "official_points": 252,
+        "db_points": 252,
+        "official_earliest": "2025-12-02",
+        "official_latest": "2026-12-02",
+        "official_latest_value": 36.730905,
+        "db_earliest": "2025-12-02",
+        "db_latest": "2026-12-02",
+        "db_latest_value": 36.730905,
+        "missing_in_db": [],
+        "older_in_db": [],
+        "duplicate_dates": [],
+        "excluded_caliber": 0,
+        "source_url": "https://www.tefas.gov.tr/api/funds/fonFiyatBilgiGetir"
+      }
+    },
+    {
+      "code": "NGC",
+      "official_data_date": "2026-12-02",
+      "db_data_date": "2026-12-02",
+      "fields": [
+        {
+          "label": "最新净值",
+          "official": 1215.412678,
+          "db": 1215.412678,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金规模",
+          "official": 394373459.56,
+          "db": 394373459.56,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金份额",
+          "official": 324477.0,
+          "db": 324477.0,
+          "verdict": "一致"
+        },
+        {
+          "label": "投资者人数",
+          "official": 16,
+          "db": 16,
+          "verdict": "一致"
+        },
+        {
+          "label": "日收益率",
+          "official": 0.1747,
+          "db": 0.1747,
+          "verdict": "一致"
+        },
+        {
+          "label": "月收益率",
+          "official": 2.4219999999999997,
+          "db": 2.4219999999999997,
+          "verdict": "一致"
+        },
+        {
+          "label": "YTD",
+          "official": 0.0,
+          "db": 0.0,
+          "verdict": "一致"
+        },
+        {
+          "label": "近一年收益率",
+          "official": 0.0,
+          "db": 0.0,
+          "verdict": "一致"
+        }
+      ],
+      "allocation": {
+        "official": [
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 100.0,
+            "color": "#1b3a6b",
+            "key": "yyf"
+          }
+        ],
+        "db": [
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 100.0
+          }
+        ],
+        "verdict": "一致"
+      },
+      "nav": {
+        "official_points": 223,
+        "db_points": 223,
+        "official_earliest": "2026-01-13",
+        "official_latest": "2026-12-02",
+        "official_latest_value": 1215.412678,
+        "db_earliest": "2026-01-13",
+        "db_latest": "2026-12-02",
+        "db_latest_value": 1215.412678,
+        "missing_in_db": [],
+        "older_in_db": [],
+        "duplicate_dates": [],
+        "excluded_caliber": 0,
+        "source_url": "https://www.tefas.gov.tr/api/funds/fonFiyatBilgiGetir"
+      }
+    },
+    {
+      "code": "BRE",
+      "official_data_date": "2026-12-02",
+      "db_data_date": "2026-12-02",
+      "fields": [
+        {
+          "label": "最新净值",
+          "official": 2.072397,
+          "db": 2.072397,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金规模",
+          "official": 1549976776.03,
+          "db": 1549976776.03,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金份额",
+          "official": 747915008.0,
+          "db": 747915008.0,
+          "verdict": "一致"
+        },
+        {
+          "label": "投资者人数",
+          "official": 66,
+          "db": 66,
+          "verdict": "一致"
+        },
+        {
+          "label": "日收益率",
+          "official": -0.0015,
+          "db": -0.0015,
+          "verdict": "一致"
+        },
+        {
+          "label": "月收益率",
+          "official": 0.2091,
+          "db": 0.2091,
+          "verdict": "一致"
+        },
+        {
+          "label": "YTD",
+          "official": 62.341899999999995,
+          "db": 62.341899999999995,
+          "verdict": "一致"
+        },
+        {
+          "label": "近一年收益率",
+          "official": 61.8322,
+          "db": 61.8322,
+          "verdict": "一致"
+        }
+      ],
+      "allocation": {
+        "official": [
+          {
+            "asset_class": "房地产投资 · Gayrimenkul Yatırımları",
+            "percentage": 99.56,
+            "color": "#1b3a6b",
+            "key": "gyy"
+          },
+          {
+            "asset_class": "定期存款（里拉） · Mevduat (TL)",
+            "percentage": 0.19,
+            "color": "#4a7bb5",
+            "key": "vmtl"
+          },
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 0.25,
+            "color": "#a6813f",
+            "key": "yyf"
+          }
+        ],
+        "db": [
+          {
+            "asset_class": "房地产投资 · Gayrimenkul Yatırımları",
+            "percentage": 99.56
+          },
+          {
+            "asset_class": "定期存款（里拉） · Mevduat (TL)",
+            "percentage": 0.19
+          },
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 0.25
+          }
+        ],
+        "verdict": "一致"
+      },
+      "nav": {
+        "official_points": 252,
+        "db_points": 252,
+        "official_earliest": "2025-12-02",
+        "official_latest": "2026-12-02",
+        "official_latest_value": 2.072397,
+        "db_earliest": "2025-12-02",
+        "db_latest": "2026-12-02",
+        "db_latest_value": 2.072397,
+        "missing_in_db": [],
+        "older_in_db": [],
+        "duplicate_dates": [],
+        "excluded_caliber": 0,
+        "source_url": "https://www.tefas.gov.tr/api/funds/fonFiyatBilgiGetir"
+      }
+    },
+    {
+      "code": "SSR",
+      "official_data_date": "2026-12-02",
+      "db_data_date": "2026-12-02",
+      "fields": [
+        {
+          "label": "最新净值",
+          "official": 1.104045,
+          "db": 1.104045,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金规模",
+          "official": 331931550.82,
+          "db": 331931550.82,
+          "verdict": "一致"
+        },
+        {
+          "label": "基金份额",
+          "official": 300650375.0,
+          "db": 300650375.0,
+          "verdict": "一致"
+        },
+        {
+          "label": "投资者人数",
+          "official": 13,
+          "db": 13,
+          "verdict": "一致"
+        },
+        {
+          "label": "日收益率",
+          "official": 0.0418,
+          "db": 0.0418,
+          "verdict": "一致"
+        },
+        {
+          "label": "月收益率",
+          "official": 2.0636,
+          "db": 2.0636,
+          "verdict": "一致"
+        },
+        {
+          "label": "YTD",
+          "official": null,
+          "db": null,
+          "verdict": "一致（均未披露）"
+        },
+        {
+          "label": "近一年收益率",
+          "official": null,
+          "db": null,
+          "verdict": "一致（均未披露）"
+        }
+      ],
+      "allocation": {
+        "official": [
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 100.0,
+            "color": "#1b3a6b",
+            "key": "yyf"
+          }
+        ],
+        "db": [
+          {
+            "asset_class": "投资基金份额 · Yatırım Fonları Katılma Payları",
+            "percentage": 100.0
+          }
+        ],
+        "verdict": "一致"
+      },
+      "nav": {
+        "official_points": 112,
+        "db_points": 112,
+        "official_earliest": "2026-06-26",
+        "official_latest": "2026-12-02",
+        "official_latest_value": 1.104045,
+        "db_earliest": "2026-06-26",
+        "db_latest": "2026-12-02",
+        "db_latest_value": 1.104045,
+        "missing_in_db": [],
+        "older_in_db": [],
+        "duplicate_dates": [],
+        "excluded_caliber": 0,
+        "source_url": "https://www.tefas.gov.tr/api/funds/fonFiyatBilgiGetir"
+      }
+    }
+  ]
+}

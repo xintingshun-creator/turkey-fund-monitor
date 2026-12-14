@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">
+  <filter id="paper" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency=".009 .19" numOctaves="3" seed="47" result="longFibre"/>
+    <feColorMatrix in="longFibre" type="matrix" values=".44 0 0 0 .42 .44 0 0 0 .37 .44 0 0 0 .24 0 0 0 .28 0" result="fibres"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".48" numOctaves="2" seed="103" result="speckle"/>
+    <feColorMatrix in="speckle" type="matrix" values=".35 0 0 0 .45 .35 0 0 0 .39 .35 0 0 0 .27 0 0 0 .13 0" result="grain"/>
+    <feBlend in="fibres" in2="grain" mode="multiply"/>
+  </filter>
+  <rect width="480" height="360" filter="url(#paper)" opacity=".43"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240">
+  <filter id="grain" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency=".012 .34" numOctaves="2" seed="18" result="fibre"/>
+    <feColorMatrix in="fibre" type="matrix" values=".38 0 0 0 .47 .38 0 0 0 .43 .38 0 0 0 .31 0 0 0 .18 0"/>
+  </filter>
+  <rect width="320" height="240" filter="url(#grain)" opacity=".24"/>
+</svg>

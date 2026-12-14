@@ -1,0 +1,170 @@
+/* Banyan — Quiet Botanical brand entrance
+   Only the tree is visible on first paint. */
+:root{
+  --paper:#F6F1E6;
+  --ink:#4E5548;
+  --forest:#4C5A46;
+  --forest-hover:#66765C;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background-color:var(--paper);
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;
+  background-blend-mode:multiply;
+  color:var(--ink);
+  font-family:'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+/* ---- The real fund page, loaded underneath from the first paint ---- */
+.site-under{
+  position:fixed;inset:0;z-index:1;
+  pointer-events:none;              /* inert until the tear is complete */
+  background:var(--paper);
+}
+.site-under.is-live{pointer-events:auto}
+.site-under iframe{
+  width:100%;height:100%;
+  display:block;border:0;
+  background:#fff;
+}
+
+/* ---- The paper sheet that will be torn ---- */
+.paper-scene{
+  position:fixed;inset:0;z-index:2;
+  /* Opaque paper: hides the preloaded page until the tear reveals it. */
+  background-color:var(--paper);
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;
+}
+.stage{
+  position:absolute;inset:0;z-index:1;
+  display:flex;align-items:center;justify-content:center;
+}
+.tree-hit{
+  position:relative;
+  width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+  outline:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.tree-hit:focus-visible{
+  outline:1px solid rgba(102,118,92,.32);
+  outline-offset:-14px;
+}
+.tree-hit svg{
+  width:100%;height:100%;
+  display:block;
+  overflow:visible;
+}
+
+/* A few leaves breathe, almost imperceptibly. The tree itself stays still. */
+.leaf.swaying .leaf-inner{
+  transform-box:fill-box;
+  transform-origin:0 0;
+  animation:leaf-sway 7s ease-in-out infinite alternate;
+}
+@keyframes leaf-sway{
+  from{transform:rotate(-.65deg)}
+  to{transform:rotate(.85deg)}
+}
+
+/* The fallen leaf and the message live in the same lower band. */
+.after{
+  position:absolute;left:0;right:0;top:83vh;z-index:3;
+  display:flex;justify-content:center;
+  padding:0 24px;
+  pointer-events:none;
+}
+/* The dropped SVG leaf occupies the "叶" cell inside this same flex line. */
+.message{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  white-space:nowrap;
+  line-height:1;
+  font-family:"Songti SC","STSong","SimSun","Noto Serif CJK SC","Source Han Serif SC",serif;
+  font-size:clamp(18px,1.55vw,22px);
+  font-weight:400;
+  color:var(--ink);
+}
+.msg-part{
+  letter-spacing:.12em;
+  opacity:0;
+  transform:translateY(8px);
+  transition:opacity 1.15s ease, transform 1.15s ease;
+}
+.leaf-slot{
+  position:relative;
+  display:inline-block;
+  flex:0 0 auto;
+  width:1.02em;
+  height:1em;
+  /* "一叶生财" is one unbroken phrase: the leaf IS the 叶 character, so no
+     extra gap between the settled leaf and 生财. */
+  margin-right:0;
+}
+/* Once the real leaf has landed this cell becomes its clickable home. */
+.leaf-slot.settled{pointer-events:auto;cursor:pointer;}
+.leaf-slot.settled::after{
+  content:"";position:absolute;
+  left:-14px;right:-16px;top:-20px;bottom:-14px;
+}
+.msg-part:last-of-type{transition-delay:.18s}
+.message.visible .msg-part{opacity:1;transform:translateY(0)}
+
+/* ---- Tear overlay ---- */
+.tear-layer{
+  position:fixed;inset:0;z-index:8;
+  pointer-events:none;
+  visibility:hidden;
+  perspective:1600px;
+}
+.tear-layer.active{visibility:visible}
+
+/* The two halves of the paper. Their jagged inner edges are set in JS;
+   the opening is the gap between them, never a drawn line. */
+.sheet{
+  position:absolute;inset:0;
+  background-color:var(--paper);
+  background-image:url('/static/img/paper-texture-original.webp?v=1');
+  background-repeat:repeat;
+  will-change:transform;
+  backface-visibility:hidden;
+  transform-style:preserve-3d;
+}
+.sheet--left{
+  transform-origin:100% 50%;
+  filter:drop-shadow(9px 0 13px rgba(72,63,48,.22));
+}
+.sheet--right{
+  transform-origin:0% 50%;
+  filter:drop-shadow(-9px 0 13px rgba(72,63,48,.22));
+}
+
+/* Screen-reader-only skip control (no visual element added). */
+.sr-only{
+  position:absolute!important;width:1px;height:1px;
+  padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0,0,0,0);white-space:nowrap;border:0;
+}
+
+@media (max-width:700px){
+  .after{top:74vh;padding:0 18px}
+  .message{font-size:19px}
+}
+@media (max-height:600px){
+  .after{top:78vh}
+  .message{font-size:17px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .leaf.swaying .leaf-inner{animation:none}
+  .msg-part{transition:none}
+}

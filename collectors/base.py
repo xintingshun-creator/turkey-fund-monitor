@@ -28,10 +28,18 @@ _INSECURE_LOGGED = False
 
 
 def _macos_root_bundle():
+    # The checked-in system_roots.pem is a macOS-keychain export. It exists on
+    # the owner's Mac and in a Git checkout (GitHub Actions), but on Linux the
+    # OS-owned CA bundle (/etc/ssl/certs/ca-certificates.crt) is the correct,
+    # maintained source. Using a stale macOS export there can reject valid
+    # certificates. So only consider the export on macOS; everywhere else
+    # return None and let _verified_context() fall through to the system CA.
+    if sys.platform != "darwin":
+        return None
     if _CA_FILE.exists() and _CA_FILE.stat().st_size > 10000:
         return str(_CA_FILE)
     keychain = "/System/Library/Keychains/SystemRootCertificates.keychain"
-    if sys.platform != "darwin" or not Path(keychain).exists():
+    if not Path(keychain).exists():
         return None
     try:
         proc = subprocess.run(

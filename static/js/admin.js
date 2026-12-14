@@ -70,8 +70,10 @@
   function paintHeader() {
     var s = state.status;
     var c = $("hdStatus");
-    c.textContent = s.status_label || "—";
-    c.className = "status-chip s-" + (s.status || "none");
+    if (c) {
+      c.textContent = s.status_label || "—";
+      c.className = "status-chip s-" + (s.status || "none");
+    }
     tickClock();
   }
 

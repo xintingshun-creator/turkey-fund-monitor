@@ -1,0 +1,48 @@
+====================================================================================================
+ Turkey Fund Monitor V3.3 · 端到端验收（真实 HTTP → Flask → SQLite）
+====================================================================================================
+ 服务: http://127.0.0.1:8000   北京时间: 2026.12.02   数据库: /Users/wuxiaoxin/WorkBuddy/2026-12-01-10-52-53/fund-monitor-system/data/monitor.db
+----------------------------------------------------------------------------------------------------
+ PASS  后端 /api/health 可达                          Turkey Fund Monitor V3.3
+ PASS  无离线数据快照                                    
+ PASS  HTML/JS 无预置数据                              
+ PASS  SQLite 数据库存在                               /Users/wuxiaoxin/WorkBuddy/2026-12-01-10-52-53/fund-monitor-system/data/monitor.db
+ PASS  五层链路均已声明                                   
+ PASS  总览返回 4 只基金                                 RAA,NGC,BRE,SSR
+ PASS  基金顺序 RAA/NGC/BRE/SSR                       
+ PASS  总览日期为北京时间 UTC+8                            2026.12.02
+ PASS  RAA 详情从数据库返回                               
+ PASS  RAA 逐字段溯源已记录                               
+ PASS  RAA 三个官方入口                                 
+ PASS  NGC 详情从数据库返回                               
+ PASS  NGC 逐字段溯源已记录                               
+ PASS  NGC 三个官方入口                                 
+ PASS  BRE 详情从数据库返回                               
+ PASS  BRE 逐字段溯源已记录                               
+ PASS  BRE 三个官方入口                                 
+ PASS  SSR 详情从数据库返回                               
+ PASS  SSR 逐字段溯源已记录                               
+ PASS  SSR 三个官方入口                                 
+ PASS  RAA/1m 真实历史净值可追溯                           22 点 · 来源 Rota Portföy · 最新 2026-12-01 = 36.712839
+ PASS  RAA/3m 真实历史净值可追溯                           66 点 · 来源 Rota Portföy · 最新 2026-12-01 = 36.712839
+ PASS  RAA/1y 真实历史净值可追溯                           252 点 · 来源 Rota Portföy · 最新 2026-12-01 = 36.712839
+ PASS  NGC/1m 真实历史净值可追溯                           22 点 · 来源 Anatolia Portföy · 最新 2026-12-01 = 1213.293058
+ PASS  NGC/3m 真实历史净值可追溯                           66 点 · 来源 Anatolia Portföy · 最新 2026-12-01 = 1213.293058
+ PASS  NGC/1y 真实历史净值可追溯                           222 点 · 来源 Anatolia Portföy · 最新 2026-12-01 = 1213.293058
+ PASS  BRE/1m 真实历史净值可追溯                           22 点 · 来源 Atlas Portföy · 最新 2026-12-01 = 2.072429
+ PASS  BRE/3m 真实历史净值可追溯                           67 点 · 来源 Atlas Portföy · 最新 2026-12-01 = 2.072429
+ PASS  BRE/1y 真实历史净值可追溯                           262 点 · 来源 Atlas Portföy · 最新 2026-12-01 = 2.072429
+ PASS  SSR/1m 真实历史净值可追溯                           空状态：Astra Portföy 官网已更名为 QInvest Portföy，设立/管理基金清单
+ PASS  SSR/3m 真实历史净值可追溯                           空状态：Astra Portföy 官网已更名为 QInvest Portföy，设立/管理基金清单
+ PASS  SSR/1y 真实历史净值可追溯                           空状态：Astra Portföy 官网已更名为 QInvest Portföy，设立/管理基金清单
+ PASS  系统更新时间只在真实写入后推进                            采集成功 · 官方数据未变化
+ PASS  首页 HTML 不含预置基金数值                           
+ PASS  首页 HTML 不覆盖 window.fetch                   
+----------------------------------------------------------------------------------------------------
+ 官网历史净值核对（数据库 unit_nav 口径）：
+   RAA: nav_count=252 数据日期=2026-12-01 来源=Rota Portfoy
+   NGC: nav_count=222 数据日期=2026-12-01 来源=Anatolia Portfoy
+   BRE: nav_count=433 数据日期=2026-12-01 来源=Atlas Portfoy
+   SSR: nav_count=0 数据日期=2026-11-30 来源=Astra Portföy / QInvest
+----------------------------------------------------------------------------------------------------
+ 结果：35/35 项通过  → 全部通过

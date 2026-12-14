@@ -1,0 +1,40 @@
+================================================================================================
+ V3.3 浏览器级验收 · Chrome DevTools Protocol · 真实 HTTP / 真实鼠标事件
+================================================================================================
+
+[0] 页面地址：http://127.0.0.1:8000/?period=1y#/NGC
+
+[1] 首屏（1y）： {
+  "title": "NGC | Turkey Fund Monitor",
+  "navMeta": "222 个真实净值日 · 最新 2026.12.01 · Anatolia Portföy",
+  "hasSvg": true,
+  "pathLength": 2798,
+  "activePeriod": "1y",
+  "connError": false,
+  "bodyHasSNAP": false
+}
+
+[2] 鼠标悬停 tooltip： {
+  "tooltipVisible": true,
+  "tooltipText": "净值日期 2026.07.24 | 1.096,535133 TL | 来源 Anatolia Portföy · auto",
+  "cursorVisible": true,
+  "dotVisible": true,
+  "dotCx": "616.223602484472"
+}
+
+[3] 周期按钮点击（真实触发 /api/nav/NGC?period=...）：
+    {"requested":"1m","active":"1m","navMeta":"22 个真实净值日 · 最新 2026.12.01 · Anatolia Portföy","pathSegments":22,"firstLabel":"1.183,48"}
+    {"requested":"3m","active":"3m","navMeta":"66 个真实净值日 · 最新 2026.12.01 · Anatolia Portföy","pathSegments":66,"firstLabel":"1.119,92"}
+    {"requested":"1y","active":"1y","navMeta":"222 个真实净值日 · 最新 2026.12.01 · Anatolia Portföy","pathSegments":222,"firstLabel":"901,78"}
+
+[4] 浏览器 Network 中真实到达后端的 API 请求：
+    /api/funds/NGC -> 6ms
+    /api/nav/NGC?period=1y -> 7ms
+    /api/nav/NGC?period=1m -> 7ms
+    /api/nav/NGC?period=3m -> 6ms
+    /api/nav/NGC?period=1y -> 11ms
+    /api/nav/NGC?period=1m -> 10ms
+    /api/nav/NGC?period=3m -> 9ms
+    /api/nav/NGC?period=1y -> 10ms
+
+================================================================================================

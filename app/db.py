@@ -41,13 +41,13 @@ def today_cn() -> str:
 
 def connect() -> sqlite3.Connection:
     if C.READ_ONLY:
-        # Vercel serverless: the filesystem is read-only and WAL/SHM sidecar
-        # files cannot be created. The shipped monitor.db is checkpointed and
-        # converted to DELETE journal mode at build time (see README), so it is
-        # fully self-contained. immutable=1 tells SQLite the file never changes:
-        # it performs NO locking, creates NO -shm/-wal/-journal files and never
-        # writes anything, which is the only reliable way to read a database
-        # on a read-only deployment. mode=ro alone is NOT enough for WAL dbs.
+        # Vercel serverless: the filesystem is read-only, so WAL/SHM/journal
+        # sidecar files cannot be created. The committed monitor.db is
+        # checkpointed and converted to DELETE journal mode by the collection
+        # workflow before commit, so it is fully self-contained. immutable=1
+        # tells SQLite the file never changes: no locking, no sidecar files, no
+        # writes at all — the only reliable way to read a DB on a read-only
+        # deploy. mode=ro alone is NOT enough for a WAL-mode database.
         if not C.DB_PATH.exists():
             raise RuntimeError(
                 "Read-only mode: database not found at " + str(C.DB_PATH) +
@@ -70,11 +70,9 @@ def db():
     con = connect()
     try:
         yield con
-        if not C.READ_ONLY:
-            con.commit()
+        con.commit()
     except Exception:
-        if not C.READ_ONLY:
-            con.rollback()
+        con.rollback()
         raise
     finally:
         con.close()

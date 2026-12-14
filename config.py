@@ -1,22 +1,12 @@
-"""Central configuration — Turkey Fund Monitor V3.7 (Vercel edition).
+"""Central configuration — Turkey Fund Monitor V3.3.
 
 All paths are relative to this file, so the project can be moved to any folder
 or another computer without editing code.
-
-Vercel note: the serverless filesystem is read-only and ephemeral. When
-VERCEL=1 (set automatically by Vercel) the app runs in READ-ONLY mode: it only
-reads the committed SQLite database; all writes (collection / manual edits)
-happen off-platform in GitHub Actions and are committed back to the repo.
 """
 from __future__ import annotations
 
 import os
 from pathlib import Path
-
-# Vercel sets VERCEL=1 automatically. FUND_MONITOR_READONLY=1 can also be used
-# to force read-only mode in any other environment.
-VERCEL = os.environ.get("VERCEL", "") == "1"
-READ_ONLY = VERCEL or os.environ.get("FUND_MONITOR_READONLY", "0") == "1"
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -27,6 +17,13 @@ REPORT_DIR = BASE_DIR / "reports"
 PROBE_DIR = DATA_DIR / "probe"          # raw official responses kept as evidence
 
 DB_PATH = Path(os.environ.get("FUND_MONITOR_DB", str(DATA_DIR / "monitor.db")))
+# Vercel serverless sets VERCEL=1 automatically. FUND_MONITOR_READONLY=1 can
+# force the same read-only mode elsewhere (e.g. to preview the deployed behaviour
+# locally). In read-only mode the app only reads the committed SQLite file and
+# never writes/creates WAL/SHM sidecar files — those cannot exist on Vercel's
+# read-only filesystem. Collection writes happen in GitHub Actions instead.
+VERCEL = os.environ.get("VERCEL", "") == "1"
+READ_ONLY = VERCEL or os.environ.get("FUND_MONITOR_READONLY", "0") == "1"
 SCHEMA_PATH = DATA_DIR / "schema.sql"
 SEED_PATH = DATA_DIR / "seed_v31.json"
 SEED_NAV_PATH = DATA_DIR / "seed_v31_nav.json"
@@ -38,8 +35,12 @@ BRAND = "Turkey Fund Monitor"
 BRAND_CN = "土耳其重点基金监测"
 
 # --- time -----------------------------------------------------------------
-# V3.1: every system-facing timestamp is Beijing time (UTC+8).
+# V3.1: display timestamps are Beijing time (UTC+8). Kept for the existing UI.
 TIMEZONE = os.environ.get("FUND_MONITOR_TZ", "Asia/Shanghai")
+# V2: all COLLECTION scheduling and news-day logic uses the market's own
+# timezone (Europe/Istanbul). GitHub Actions cron is defined in UTC and must
+# be offset against this zone (TRT = UTC+3, no DST since 2016).
+COLLECT_TZ = os.environ.get("FUND_MONITOR_COLLECT_TZ", "Europe/Istanbul")
 SCHEDULE_ENABLED = os.environ.get("FUND_MONITOR_SCHEDULE", "1") == "1"
 # V3.4: check the official sources every 30 minutes. The check itself writes
 # nothing unless the official site published a new valuation date, so a short
@@ -135,6 +136,76 @@ MANAGER_URLS = {
         "display_name": "STAG（VC）",
         "order": 4,
         "tefas_status": "TEFAS 官方 JSON API 已确认为权威数据来源（快照字段 + 真实历史净值）；管理公司官网仅补充资产配置",
+        "nav_source": "TEFAS",
+    },
+    "GF2": {
+        "manager": "One Portföy",
+        "manager_url": "",
+        "fund_url": "",
+        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/GF2",
+        # KAP fund page not verified for this fund; left empty rather than
+        # guessing an identifier. TEFAS remains the authoritative official link.
+        "kap_url": "",
+        "official_name": "ONE PORTFÖY YÖNETİMİ A.Ş. İKİNCİ GAYRİMENKUL YATIRIM FONU",
+        "display_name": "One GYF 2",
+        "order": 5,
+        "tefas_status": "TEFAS 官方 JSON API 为权威数据来源（快照字段 + 真实历史净值）；资产配置来自 dagilimSiraliGetirT",
+        "nav_source": "TEFAS",
+    },
+    "YG7": {
+        "manager": "24 Portföy",
+        "manager_url": "",
+        "fund_url": "",
+        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/YG7",
+        # KAP fund page not verified for this fund; left empty rather than
+        # guessing an identifier. TEFAS remains the authoritative official link.
+        "kap_url": "",
+        "official_name": "24 GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. YEDİNCİ GAYRİMENKUL YATIRIM FONU",
+        "display_name": "24 GYF 7",
+        "order": 6,
+        "tefas_status": "TEFAS 官方 JSON API 为权威数据来源（快照字段 + 真实历史净值）；资产配置来自 dagilimSiraliGetirT",
+        "nav_source": "TEFAS",
+    },
+    "NH2": {
+        "manager": "Neo Portföy",
+        "manager_url": "",
+        "fund_url": "",
+        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/NH2",
+        # KAP fund page not verified for this fund; left empty rather than
+        # guessing an identifier. TEFAS remains the authoritative official link.
+        "kap_url": "",
+        "official_name": "NEO PORTFÖY YÖNETİMİ A.Ş. CORNERSTONE GAYRİMENKUL YATIRIM FONU",
+        "display_name": "Neo Cornerstone",
+        "order": 7,
+        "tefas_status": "TEFAS 官方 JSON API 为权威数据来源（快照字段 + 真实历史净值）；资产配置来自 dagilimSiraliGetirT",
+        "nav_source": "TEFAS",
+    },
+    "FT1": {
+        "manager": "FT Portföy",
+        "manager_url": "",
+        "fund_url": "",
+        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/FT1",
+        # KAP fund page not verified for this fund; left empty rather than
+        # guessing an identifier. TEFAS remains the authoritative official link.
+        "kap_url": "",
+        "official_name": "FT GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. BİRİNCİ GAYRİMENKUL YATIRIM FONU",
+        "display_name": "FT GYF 1",
+        "order": 8,
+        "tefas_status": "TEFAS 官方 JSON API 为权威数据来源（快照字段 + 真实历史净值）；资产配置来自 dagilimSiraliGetirT",
+        "nav_source": "TEFAS",
+    },
+    "NUZ": {
+        "manager": "FT Portföy",
+        "manager_url": "",
+        "fund_url": "",
+        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/NUZ",
+        # KAP fund page not verified for this fund; left empty rather than
+        # guessing an identifier. TEFAS remains the authoritative official link.
+        "kap_url": "",
+        "official_name": "FT GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. NUZ GAYRİMENKUL YATIRIM FONU",
+        "display_name": "FT NUZ",
+        "order": 9,
+        "tefas_status": "TEFAS 官方 JSON API 为权威数据来源（快照字段 + 真实历史净值）；资产配置来自 dagilimSiraliGetirT",
         "nav_source": "TEFAS",
     },
 }

@@ -126,7 +126,12 @@ ASSET_LABELS = {
 }
 
 # Which funds belong to which fonTipi enum. Only GYF/GSYF expose allocation.
-FUND_FAMILY = {"RAA": "GYF", "NGC": "GYF", "BRE": "GYF", "SSR": "GSYF"}
+# Official TEFAS fonTipi used by dagilimSiraliGetirT. All nine monitored
+# funds are GYF except SSR, which is a GSYF (venture capital) fund.
+FUND_FAMILY = {
+    "RAA": "GYF", "NGC": "GYF", "BRE": "GYF", "SSR": "GSYF",
+    "GF2": "GYF", "YG7": "GYF", "NH2": "GYF", "FT1": "GYF", "NUZ": "GYF",
+}
 
 ALLOC_COLORS = ["#1b3a6b", "#4a7bb5", "#a6813f", "#93a9c0", "#6e8b8b",
                 "#7d6a9c", "#8c7a55", "#5b7f80", "#b5654a", "#3f7d6e"]

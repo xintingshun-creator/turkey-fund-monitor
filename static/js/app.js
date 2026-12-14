@@ -10,6 +10,46 @@
   var navPeriod = "1y";
   var $ = function (id) { return document.getElementById(id); };
 
+  /* Display-only metadata. Fund codes and short labels are presentation
+     names; every value shown on screen still comes from the live API. */
+  /* The nine monitored funds, in the confirmed three-group order. */
+  var FUND_ORDER = ["RAA", "NGC", "BRE", "SSR", "GF2", "YG7", "NH2", "FT1", "NUZ"];
+  /* Display-only management house names, normalized to ONE consistent form:
+     the official manager name from config.MANAGER_URLS, always keeping
+     "Portföy". Previously these mixed Chinese nicknames (MG 港湾 / 帕莎),
+     bare initials (ROTA) and a "(VC)" suffix (STAG（VC）). Nothing here is a
+     legal entity we invented — every entry mirrors the official manager. */
+  var FUND_SHORT = {
+    RAA: "Rota Portföy", NGC: "Anatolia Portföy", BRE: "Atlas Portföy",
+    SSR: "Astra Portföy", GF2: "One Portföy", YG7: "24 Portföy",
+    NH2: "Neo Portföy", FT1: "FT Portföy", NUZ: "FT Portföy"
+  };
+  /* Official fund category — READ-ONLY presentation grouping.
+     Verified against TEFAS official fonBilgiGetir `fonKategori` (2026-12-10):
+       Gayrimenkul Yatırım Fonları      -> RAA NGC BRE GF2 YG7 NH2 FT1 NUZ
+       Girişim Sermayesi Yatırım Fonu   -> SSR
+     The group label also matches each fund's official name / SPK registration
+     in config.MANAGER_URLS. This map is display metadata only: every number on
+     screen still comes from /api/overview; no fund value is derived from it. */
+  var FUND_CATEGORY = {
+    RAA: "GYF", NGC: "GYF", BRE: "GYF", GF2: "GYF", YG7: "GYF",
+    NH2: "GYF", FT1: "GYF", NUZ: "GYF", SSR: "GSYF"
+  };
+  function orderedFunds(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var ia = FUND_ORDER.indexOf(a.code), ib = FUND_ORDER.indexOf(b.code);
+      if (ia < 0) ia = 99;
+      if (ib < 0) ib = 99;
+      return ia - ib;
+    });
+  }
+  /* Warm botanical mapping for the asset-allocation palette. Only the
+     display colour changes; percentages and class names are untouched. */
+  var WARM_ALLOC = ["#6E7C5E", "#A98C55", "#8C9A7B", "#B7A98A", "#5C6B52", "#C0B9A5"];
+  function warmAllocColor(c, i) {
+    return WARM_ALLOC[i % WARM_ALLOC.length];
+  }
+
   function esc(s) {
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -103,8 +143,9 @@
       '<section class="conn-error"><div class="ce-k">BACKEND CONNECTION FAILED</div>' +
       '<div class="ce-title">无法连接 Python 后端，页面未显示任何基金数据</div>' +
       '<div class="ce-body">本系统没有离线数据快照。所有净值、收益率与历史净值' +
-      '均由后端从数据库实时读取。<br>' +
-      '请稍后刷新重试；若持续无法连接，请检查后端服务是否正常运行。</div>' +
+      '必须由本地服务从 SQLite 数据库实时读取。<br>' +
+      '请在项目目录执行 <code>python run.py</code>（或双击「启动基金监控系统.command」），' +
+      '然后访问 <a href="http://127.0.0.1:8000/">http://127.0.0.1:8000/</a>。</div>' +
       '<div class="ce-note">错误：' + esc(err && err.message ? err.message : String(err)) +
       '　·　系统时间：北京时间 UTC+8</div></section>';
     document.title = "后端未连接 | Turkey Fund Monitor";
@@ -131,74 +172,240 @@
              cls: n > 0 ? "pos" : n < 0 ? "neg" : "flat" };
   }
 
-  function overviewHTML(data) {
-    var cards = data.funds.map(function (f) {
-      if (f.empty) {
-        return '<a class="fund-card" href="#/' + esc(f.code) + '"><div class="fc-top">' +
-          '<div class="fc-code">' + esc(f.code) + '</div></div>' +
-          '<div class="fc-name">' + esc(f.name) + '</div>' +
-          '<div class="fc-list"><div class="fc-row"><span class="fc-rk">最新单位净值</span>' +
-          '<span class="fc-rv na">—</span></div></div></a>';
-      }
-      var rows = [
-        ["基金总规模 (TL)", trNum(f.total_value, 2), "num"],
-        ["日收益率", pctPlain(f.daily_return, 2)],
-        ["月收益率", pctPlain(f.monthly_return, 2)],
-        ["YTD", pctPlain(f.ytd_return, 2)],
-        ["近一年收益率", pctPlain(f.yearly_return, 2)]
-      ].map(function (r) {
-        var val = r[2] === "num"
-          ? '<span class="num">' + r[1] + "</span>"
-          : '<span class="num ' + r[1].cls + '">' + r[1].text + "</span>";
-        return '<div class="fc-row"><span class="fc-rk">' + r[0] +
-          '</span><span class="fc-rv">' + val + "</span></div>";
-      }).join("");
-      return '<a class="fund-card" href="#/' + esc(f.code) + '" aria-label="查看 ' + esc(f.code) + ' 详情">' +
-        '<div class="fc-top"><div class="fc-code">' + esc(f.code) + '</div></div>' +
-        '<div class="fc-name">' + esc(f.name) + '</div>' +
-        '<div class="fc-rule"></div>' +
-        '<div class="fc-primary-k">最新单位净值 · TL</div>' +
-        '<div class="fc-price num">' + fmtPrice(f.last_price) + '</div>' +
-        '<div class="fc-list">' + rows + '</div>' +
-        '<div class="fc-foot"><span class="fc-cta">View Fund Detail</span><span class="fc-arrow">&rarr;</span></div>' +
-        '</a>';
-    }).join("");
-    return '<div class="fund-grid fund-grid-overview">' + cards + "</div>" +
-      '<section class="fx-panel" id="fxPanel">' +
-        '<div class="fx-left">' +
-          '<div class="fx-title">USD / TRY<span>美元兑土耳其里拉</span></div>' +
-          '<div class="fx-rate-row"><span class="fx-eq">1 USD =</span>' +
-            '<span class="fx-rate num" id="fxRate">—</span><span class="fx-ccy">TRY</span></div>' +
-          '<div class="fx-chg-row"><span class="fx-chg" id="fxChg">—</span>' +
-            '<span class="fx-chg-k">当日涨跌</span></div>' +
-          '<div class="fx-stats" id="fxStats"></div>' +
-          '<div class="fx-meta" id="fxMeta">—</div>' +
-        '</div>' +
-        '<div class="fx-right">' +
-          '<div class="fx-right-head"><div class="fx-right-title">历史汇率</div>' +
-            '<div class="period-tabs" id="fxTabs">' +
-              ["1m", "3m", "1y"].map(function (p) {
-                var label = { "1m": "1个月", "3m": "3个月", "1y": "1年" }[p];
-                return '<button class="period-btn' + (p === fxPeriod ? " active" : "") +
-                  '" data-fx="' + p + '">' + label + "</button>";
-              }).join("") +
-            '</div></div>' +
-          '<div id="fxBody" class="fx-body"></div>' +
-        '</div>' +
-      "</section>";
+  /* The one leaf used everywhere on the brand surface — tree, settled
+     blessing, cursor and this small mark are all the same SVG path. */
+  var LEAF_PATH = "M20 53.4C11.6 45.7 7.3 34.4 9.3 23 10.7 14.2 14.7 6.3 20 2.3c5 4.7 9.1 12.3 10.5 21.2 1.9 11.1-2.7 22.2-10.5 29.9Z";
+  function leafMark(cls) {
+    return '<svg class="' + cls + '" viewBox="0 0 40 56" aria-hidden="true" focusable="false">' +
+      '<path d="' + LEAF_PATH + '" fill="#8E9D84" stroke="#74836A" stroke-width=".9" stroke-linejoin="round"/>' +
+      '<path d="M20 51.4C19.6 39.3 19.7 26.1 20 4.7" fill="none" stroke="#6F7E66" stroke-width="1.05" stroke-linecap="round" opacity=".72"/>' +
+      '<g fill="none" stroke="#6F7E66" stroke-width=".7" stroke-linecap="round" opacity=".42">' +
+      '<path d="M19.9 43.4C16.7 40.1 14.1 36.1 12.8 31.5"/><path d="M19.9 43.4C22.9 39.8 25.4 35.5 26.6 30.7"/>' +
+      '<path d="M19.9 33.5C17.3 30.6 15.2 26.8 14.4 22.5"/><path d="M19.9 33.5C22.5 30.5 24.5 26.5 25.3 22"/>' +
+      '<path d="M20 24C18.1 21.6 16.7 18.7 16.2 15.7"/><path d="M20 24C21.7 21.6 23.1 18.5 23.5 15.4"/></g></svg>';
   }
 
+  /* An original, hand-drawn little crown that sits tilted on the RAA letters.
+     Warm brass / champagne-gold, slightly irregular strokes, no gemstones,
+     no emoji, no heavy frame. Pure presentation art — no data. */
+  function raaCrown() {
+    /* A small hand-drawn crown in pen-line style: three points of unequal
+       height, two soft valleys, one straight band, and a lightly shaded base.
+       Low-saturation champagne gold, uneven strokes, no gems, no emoji,
+       no badge, no background. It reads as a crown at 32px wide. */
+    return '<svg class="raa-crown" viewBox="0 0 42 27" aria-hidden="true" focusable="false">' +
+      /* crown silhouette: 3 peaks + band */
+      '<path d="M5.1 22.2C5.3 20.1 5.7 18.3 6 17.1L9.4 4.6 15.2 12.9 21 2.4 26.7 12.8 32.6 4.7 35.9 17C36.2 18.3 36.6 20.1 36.8 22.2Z" ' +
+        'fill="#E2CFA8" fill-opacity=".38" stroke="#A5834A" stroke-width="1.75" ' +
+        'stroke-linejoin="round" stroke-linecap="round"/>' +
+      /* the band that separates the points from the base */
+      '<path d="M6.2 17.2C17.2 18.1 32.6 18 35.7 17.1" fill="none" ' +
+        'stroke="#A5834A" stroke-width="1.3" stroke-linecap="round" opacity=".85"/>' +
+      /* base, very lightly filled so it reads as one solid crown */
+      '<path d="M6.1 17.3C17.2 18.2 32.6 18.1 35.8 17.2L36.8 22.2C33 22.9 17.2 22.9 5.1 22.2Z" ' +
+        'fill="#D9C295" fill-opacity=".42" stroke="#A5834A" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '</svg>';
+  }
+
+  /* One compact card, identical size for all nine funds. Layout this round:
+       - top:    fund code (RAA wears a small tilted hand-drawn crown on its
+                 right) + GYF/GSYF tag; latest NAV is the other hero value.
+       - line:   manager (one uniform official "Portföy" name).
+       - row:    Fund Size | Investors, side by side, equal weight.
+       - 2×2:    Daily | Monthly / YTD | 1-Year returns.
+     No date / as-of / update time is rendered anywhere on the card (backend
+     keeps every timestamp). Missing values are an em dash, never a zero. */
+  function fundCardHTML(f) {
+    var mgr = FUND_SHORT[f.code] || f.name || "";
+    var fam = FUND_CATEGORY[f.code] || "—";
+    var isRaa = f.code === "RAA";
+    // Crown perched on the RIGHT of the letters, tilted, not covering them.
+    var crown = isRaa ? '<span class="raa-crown-wrap">' + raaCrown() + '</span>' : "";
+    var cls = "fund-card fc-compact" + (isRaa ? " fund-card--raa" : "") +
+      (fam === "GSYF" ? " fund-card--gsyf" : "");
+    var empty = !!f.empty;
+    var navVal = empty ? "—" : fmtPrice(f.last_price);
+    var sizeVal = empty ? "—" : moneyShort(f.total_value);
+    var investVal = (f.investors === null || f.investors === undefined)
+      ? "—" : esc(f.investors);
+
+    // One metric cell: quiet label on top, value underneath, both flush left
+    // so the pairing is unambiguous. Never absolutely positioned — the cell
+    // is a plain flex column that cannot collapse or clip its own number.
+    function cell(label, text, cls) {
+      return '<div class="fc-cell">' +
+        '<span class="fc-k">' + label + '</span>' +
+        '<span class="fc-v num' + (cls ? " " + cls : "") + '">' + text + '</span>' +
+      '</div>';
+    }
+    function retCell(label, value) {
+      var p = empty ? { text: "—", cls: "na" } : pctPlain(value, 2);
+      return cell(label, p.text, p.cls);
+    }
+
+    /* Five fixed layers, identical in all nine cards:
+         1 identity   code + manager | GYF / GSYF
+         2 latest NAV label | value
+         3 Fund Size | Investors
+         4 Daily Return | Monthly Return
+         5 YTD Return | 1-Year Return
+       No footer, no absolute data positioning: every value owns a normal
+       flow slot, so nothing can be pushed out of the card and clipped. */
+    return '<a class="' + cls + '" href="#/' + esc(f.code) + '" aria-label="查看 ' +
+      esc(f.code) + ' 详情" title="' + esc(f.name || f.code) + '">' +
+      '<div class="fc-head">' +
+        '<div class="fc-ident">' +
+          '<span class="fc-code">' + esc(f.code) + crown + '</span>' +
+          '<span class="fc-mgr">' + esc(mgr) + '</span>' +
+        '</div>' +
+        '<span class="fc-type">' + esc(fam) + '</span>' +
+      '</div>' +
+      '<div class="fc-navrow">' +
+        '<span class="fc-k">Latest NAV · TL</span>' +
+        '<span class="fc-navv num' + (empty ? " na" : "") + '">' + navVal + '</span>' +
+      '</div>' +
+      '<div class="fc-data">' +
+        '<div class="fc-duo">' +
+          cell("Fund Size", sizeVal) +
+          cell("Investors", investVal) +
+        '</div>' +
+        '<div class="fc-duo">' +
+          retCell("Daily Return", f.daily_return) +
+          retCell("Monthly Return", f.monthly_return) +
+        '</div>' +
+        '<div class="fc-duo">' +
+          retCell("YTD Return", f.ytd_return) +
+          retCell("1-Year Return", f.yearly_return) +
+        '</div>' +
+      '</div>' +
+      '</a>';
+  }
+
+  function fundCardsHTML(data) {
+    return orderedFunds(data.funds).map(fundCardHTML).join("");
+  }
+
+  /* A handful of faint hand-drawn leaves resting on the paper margins.
+     They live in the page's outer gutters — the only place on this layout
+     where no card can sit on top of them — so the special ones are really
+     clickable instead of being buried under the grid. Three of the six
+     respond with a small hand-drawn firework and 「祝你有美好的一天」;
+     the rest are pure decoration and never intercept a click. The layer is
+     pointer-events:none except on a special leaf, so it can never disturb a
+     card click or the leaf cursor. */
+  function bgLeavesHTML() {
+    var leaf =
+      '<path d="' + LEAF_PATH + '" fill="#BCC4B2" fill-opacity=".55" ' +
+      'stroke="#9CA891" stroke-width=".9" stroke-linejoin="round"/>';
+    /* edge: which gutter, offset in px, vertical position in % of viewport */
+    var items = [
+      { side: "left",  off: 9,  top: 16, r: -26, egg: true  },
+      { side: "left",  off: 14, top: 47, r: 16,  egg: false },
+      { side: "left",  off: 8,  top: 78, r: 34,  egg: true  },
+      { side: "right", off: 9,  top: 27, r: 24,  egg: false },
+      { side: "right", off: 13, top: 55, r: -18, egg: true  },
+      { side: "right", off: 8,  top: 80, r: 30,  egg: false }
+    ];
+    return '<div class="bg-leaves" aria-hidden="true">' +
+      items.map(function (it) {
+        var pos = it.side === "left" ? "left:" + it.off + "px" : "right:" + it.off + "px";
+        return '<svg class="bg-leaf' + (it.egg ? ' bg-leaf--egg' : '') + '" ' +
+          (it.egg ? 'data-egg="1" role="button" tabindex="-1" ' : '') +
+          'viewBox="0 0 40 56" ' +
+          'style="' + pos + ';top:' + it.top + '%;' +
+          'transform:rotate(' + it.r + 'deg)">' + leaf + '</svg>';
+      }).join("") +
+      '<div class="egg-wish" id="eggWish" aria-live="polite"></div>' +
+      '</div>';
+  }
+
+  /* The landing surface after the paper tear. The nine funds ARE the page —
+     no brand banner, no FUND UNIVERSE entry, no full-width FX/brief band.
+     FX and the weekly brief survive intact inside two sticky notes that are
+     revealed by the little metal clip in the top-right corner. */
+  function fundFamilyHTML(funds, code, title, cn) {
+    var list = funds.filter(function (f) { return FUND_CATEGORY[f.code] === code; });
+    if (!list.length) return "";
+    return '<section class="fam fam--' + code.toLowerCase() + '">' +
+      '<div class="fam-head">' +
+        '<span class="fam-code">' + esc(code) + '</span>' +
+        '<span class="fam-name">' + esc(title) + '</span>' +
+        '<span class="fam-cn">' + esc(cn) + '</span>' +
+        '<span class="fam-count num">' + list.length + '</span>' +
+      '</div>' +
+      '<div class="fund-grid fund-grid-home">' + list.map(fundCardHTML).join("") + '</div>' +
+      '</section>';
+  }
+
+  /* Layout V3 — the two market blocks are no longer a click-to-open overlay.
+     They live permanently in a dedicated right-hand rail so nothing ever
+     covers a fund card. IDs are kept identical so renderFx()/loadBrief()
+     keep working. Only reader-facing facts remain: rate + official link,
+     and headline + source + actual publication date. */
+  function marketSideHTML() {
+    return '<aside class="market-side" aria-label="市场信息">' +
+      '<section class="ms-panel ms-fx">' +
+        '<div class="ov-eyebrow">MARKET · FX</div>' +
+        '<h2 class="fx-title">TODAY\'S FX</h2>' +
+        '<div class="fx-sub">USD / TRY · 美元兑土耳其里拉</div>' +
+        '<div class="fx-rate-row"><span class="fx-eq">1 USD =</span>' +
+          '<span class="fx-rate num" id="fxRate">—</span>' +
+          '<span class="fx-ccy">TRY</span></div>' +
+        '<div class="fx-chg-row"><span class="fx-chg num" id="fxChg">—</span>' +
+          '<span class="fx-chg-k">当日涨跌</span></div>' +
+        '<div class="fx-stats" id="fxStats"></div>' +
+        '<div class="fx-meta" id="fxMeta">—</div>' +
+      '</section>' +
+      '<section class="ms-panel ms-brief">' +
+        '<div class="ov-eyebrow">MARKET NOTES</div>' +
+        '<h2 class="ob-title">DAILY BRIEF</h2>' +
+        '<ul class="ob-list" id="briefList">' +
+          '<li class="ob-item ob-item--empty">正在读取快讯…</li></ul>' +
+        '<div class="ob-foot" id="briefFoot"></div>' +
+      '</section>' +
+    '</aside>';
+  }
+
+  function overviewHTML(data) {
+    var funds = orderedFunds(data.funds);
+    /* Two-column layout: the nine funds live in a 3x3 grid on the left and
+       the market rail (FX + brief) is a permanent sibling on the right.
+       The rail owns its own space from the very first paint, so it can never
+       cover, dim or resize a fund card. */
+    return '<div class="fund-home">' +
+      bgLeavesHTML() +
+      '<div class="fund-layout">' +
+        '<div class="fund-grid-wrap">' +
+          '<div class="fund-grid fund-grid-home">' + funds.map(fundCardHTML).join("") + '</div>' +
+        '</div>' +
+        marketSideHTML() +
+      '</div>' +
+      '</div>';
+  }
+
+  /* /funds stays as a compatible alias — it now shows the same fund home. */
+  function universeHTML(data) { return overviewHTML(data); }
+
   /* --------------------------------------------------------- FX (CBRT) */
-  var fxPeriod = "1m";
+  // The Overview keeps the live CBRT rate block only. The historical FX curve
+  // and its 1M/3M/1Y selector were intentionally dropped from this page; the
+  // /api/fx endpoint and the stored series are untouched.
+  function fxSourceLink(url) {
+    var srcUrl = url || "https://www.tcmb.gov.tr/kurlar/kurlar_en.html";
+    return '<a class="fx-src-link" href="' + esc(srcUrl) + '" ' +
+      'target="_blank" rel="noopener noreferrer" ' +
+      'title="打开土耳其央行官方汇率页面">' +
+      'CBRT 外汇卖出价（Döviz Satış） · ForexSelling</a>';
+  }
 
   function renderFx(fx) {
-    var body = $("fxBody");
-    if (!body) return;
+    var rateEl = $("fxRate");
+    if (!rateEl) return;
     if (!fx || !fx.available || !fx.latest) {
-      $("fxRate").textContent = "—";
+      rateEl.textContent = "—";
       $("fxChg").textContent = "—";
-      $("fxMeta").textContent = (fx && fx.empty_reason) || "CBRT 官方汇率尚未采集";
-      body.innerHTML = '<div class="fx-empty">暂无 CBRT 官方汇率数据</div>';
+      $("fxMeta").innerHTML = fxSourceLink();
+      $("fxStats").innerHTML = "";
       return;
     }
     var L = fx.latest;
@@ -207,9 +414,10 @@
     var chg = $("fxChg");
     chg.textContent = (L.change_pct === null || L.change_pct === undefined) ? "—" : c.text;
     chg.className = "fx-chg num " + c.cls;
-    // V3.7: no data date / bulletin date here — the global clock is the only
-    // date/time surface. Provenance stays stored in the backend.
-    $("fxMeta").textContent = "CBRT 外汇卖出价（Döviz Satış） · ForexSelling";
+    // Reader-facing surface: the rate and the official CBRT source link only.
+    // Data date / bulletin number / retrieval time remain in the API + DB +
+    // collector logs for monitoring, but are intentionally not rendered here.
+    $("fxMeta").innerHTML = fxSourceLink(L.source_url);
 
     var st = fx.stats || {};
     var statRows = [
@@ -225,114 +433,147 @@
     }).join("");
     $("fxStats").innerHTML = statRows;
 
-    var pts = fx.points || [];
-    if (pts.length < 2) {
-      body.innerHTML = '<div class="fx-empty">该周期暂无足够官方汇率数据</div>';
-      return;
-    }
-    var W = 900, H = 250, L0 = 62, R0 = 16, T0 = 14, B0 = 26;
-    var vals = pts.map(function (p) { return p.rate; });
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-    var pad = (hi - lo || 1) * 0.15;
-    lo -= pad; hi += pad;
-    var t0 = Date.parse(pts[0].date), t1 = Date.parse(pts[pts.length - 1].date);
-    var X = function (d) { return L0 + (t1 === t0 ? 0 : (Date.parse(d) - t0) / (t1 - t0)) * (W - L0 - R0); };
-    var Y = function (v) { return T0 + (hi - v) / (hi - lo) * (H - T0 - B0); };
-    var line = pts.map(function (p, i) {
-      return (i ? "L" : "M") + X(p.date).toFixed(1) + " " + Y(p.rate).toFixed(1);
-    }).join(" ");
-    var grid = "", ticks = "";
-    for (var i = 0; i <= 4; i++) {
-      var v = lo + (hi - lo) * i / 4, y = Y(v);
-      grid += '<line x1="' + L0 + '" y1="' + y.toFixed(1) + '" x2="' + (W - R0) +
-        '" y2="' + y.toFixed(1) + '" stroke="#e6edf5" stroke-width="1"/>';
-      ticks += '<text x="' + (L0 - 10) + '" y="' + (y + 3.5).toFixed(1) +
-        '" text-anchor="end" fill="#93a2b5" font-size="10">' +
-        trNum(v, 4) + "</text>";
-    }
-    var xlabels = "";
-    [0, 0.25, 0.5, 0.75, 1].forEach(function (q) {
-      var idx = Math.round(q * (pts.length - 1)), p = pts[idx];
-      xlabels += '<text x="' + X(p.date).toFixed(1) + '" y="' + (H - 6) +
-        '" text-anchor="middle" fill="#93a2b5" font-size="10">' +
-        esc(p.date.slice(5).replace("-", ".")) + "</text>";
-    });
-    body.innerHTML = '<div class="chart-wrap" id="fxChartWrap">' +
-      '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" id="fxSvg">' +
-      grid + ticks + xlabels +
-      '<path d="' + line + '" fill="none" stroke="#12305b" stroke-width="1.8" ' +
-      'vector-effect="non-scaling-stroke" stroke-linejoin="round"/>' +
-      '<line id="fxCursor" x1="0" y1="' + T0 + '" x2="0" y2="' + (H - B0) +
-      '" stroke="#93a2b5" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>' +
-      '<circle id="fxDot" r="3.5" fill="#12305b" stroke="#ffffff" stroke-width="2" style="display:none"/>' +
-      "</svg><div class='nav-tooltip' id='fxTip' style='display:none'></div></div>" +
-      '<div class="nav-axis"><span>1 USD 兑 TRY</span><span>' + pts.length +
-      ' 个官方交易日</span></div>';
-
-    var svg = $("fxSvg"), tip = $("fxTip"), cursor = $("fxCursor"), dot = $("fxDot");
-    svg.addEventListener("mousemove", function (ev) {
-      var rect = svg.getBoundingClientRect();
-      var vx = (ev.clientX - rect.left) / rect.width * W;
-      var nearest = null, dist = Infinity;
-      pts.forEach(function (p) {
-        var d = Math.abs(X(p.date) - vx);
-        if (d < dist) { dist = d; nearest = p; }
-      });
-      if (!nearest) return;
-      var x = X(nearest.date), y = Y(nearest.rate);
-      cursor.setAttribute("x1", x); cursor.setAttribute("x2", x); cursor.style.display = "";
-      dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.style.display = "";
-      tip.innerHTML = '<div>' + esc(fmtDate(nearest.date)) + '</div>' +
-        '<b class="num">1 USD = ' + Number(nearest.rate).toFixed(4).replace(".", ",") + " TRY</b>" +
-        '<div class="nt-src">来源 CBRT · 外汇卖出价</div>';
-      tip.style.display = "";
-      var wrap = $("fxChartWrap");
-      var px = x / W * wrap.clientWidth;
-      tip.style.left = Math.min(wrap.clientWidth - 190, Math.max(0, px + 12)) + "px";
-      tip.style.top = Math.max(0, y / H * wrap.clientHeight - 54) + "px";
-    });
-    svg.addEventListener("mouseleave", function () {
-      tip.style.display = "none"; cursor.style.display = "none"; dot.style.display = "none";
-    });
   }
 
   async function loadFx() {
     try {
-      var j = await api("/api/fx?period=" + fxPeriod);
+      var j = await api("/api/fx?period=1m");
       renderFx(j.fx);
     } catch (e) {
       renderFx(null);
     }
   }
 
-  async function showOverview() {
-    // V3.2: never render a cached snapshot. After a real update the page must
-    // show the values currently in SQLite, not the ones fetched at boot().
+  /* --------------------------------------------------------- daily brief */
+  // Up to four real, recently-collected market headlines. Every item keeps
+  // its full title, publication date, source and original link. No "view all"
+  // or test-page entry: the sticky note itself is the reading surface, and
+  // nothing is invented to fill the four slots.
+  async function loadBrief() {
+    var list = $("briefList"), foot = $("briefFoot");
+    if (!list) return;
+    var j;
+    try {
+      j = await api("/api/news/brief?limit=4");
+    } catch (e) {
+      list.innerHTML = '<li class="ob-item ob-item--empty">快讯暂不可用</li>';
+      return;
+    }
+    // Reader-facing surface only: headline + source + actual publication
+    // date. Collection state / timestamps / source counts stay in the API,
+    // database and collector logs for monitoring — never shown here.
+    var items = j.items || [];
+    if (!items.length) {
+      list.innerHTML = '<li class="ob-item ob-item--empty">今日暂无快讯</li>';
+      return;
+    }
+    list.innerHTML = items.map(function (it) {
+      var src = (it.source || "").replace(/\s*(经济|Ekonomi)$/i, "");
+      var date = (it.date || "").slice(0, 10);
+      return '<li class="ob-item">' +
+        '<a class="ob-link" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="ob-t">' + esc(it.title) + "</span>" +
+          '<span class="ob-meta">' +
+            '<span class="ob-src">' + esc(src) + "</span>" +
+            (date ? '<span class="ob-dot">·</span><span class="ob-date">' + esc(date) + "</span>" : "") +
+          "</span>" +
+        "</a></li>";
+    }).join("");
+  }
+
+  async function loadOverviewData() {
+    // Never render a cached snapshot: every view reads the live SQLite state.
     try {
       overviewCache = await api("/api/overview");
     } catch (e) {
-      overviewCache = null;        // no cached/local fallback of any kind
+      overviewCache = null;
       connectionError(e);
-      return;
+      return false;
     }
-    paintHeader(overviewCache.status);
-    $("viewOverview").innerHTML = overviewHTML(overviewCache);
+    return true;
+  }
+
+  function showView(html, title) {
+    $("viewOverview").innerHTML = html;
     $("viewOverview").classList.remove("hidden");
     $("viewDetail").classList.add("hidden");
-    document.title = "Turkey Fund Monitor | 土耳其重点基金监测";
-    var tabs = $("fxTabs");
-    if (tabs) {
-      tabs.addEventListener("click", function (ev) {
-        var btn = ev.target.closest("button[data-fx]");
-        if (!btn) return;
-        fxPeriod = btn.dataset.fx;
-        tabs.querySelectorAll("button").forEach(function (b) {
-          b.classList.toggle("active", b === btn);
-        });
-        loadFx();
+    document.title = title;
+  }
+
+  /* Hidden leaf easter egg. Only leaves marked data-egg respond. A tap draws
+     a tiny hand-drawn firework (irregular, muted olive / champagne / clay)
+     plus the wish 「祝你有美好的一天」; both fade and clean up. Each leaf has
+     an 8s cooldown so it can't be spammed. Nothing here bubbles to the cards
+     and there is no circular ripple / halo. */
+  function bindEasterEggs() {
+    var layer = document.querySelector(".bg-leaves");
+    if (!layer) return;
+    var wish = $("eggWish");
+    var last = new WeakMap();
+    var COLORS = ["#A98C55", "#8E9D84", "#C08A78", "#B39A6A", "#9FAB98"];
+    Array.prototype.forEach.call(layer.querySelectorAll(".bg-leaf--egg"), function (leaf) {
+      leaf.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var now = Date.now();
+        if (now - (last.get(leaf) || 0) < 8000) return;
+        last.set(leaf, now);
+        var host = leaf.parentNode;
+        var box = leaf.getBoundingClientRect();
+        var parentBox = host.getBoundingClientRect();
+        var cx = box.left - parentBox.left + box.width / 2;
+        var cy = box.top - parentBox.top + box.height / 2;
+
+        // Hand-drawn burst: uneven rays + a few loose dots, no perfect circle.
+        var rays = "", dots = "";
+        for (var i = 0; i < 9; i++) {
+          var a = (Math.PI * 2 * i / 9) + (Math.random() * .18 - .09);
+          var r0 = 8 + Math.random() * 3, r1 = 22 + Math.random() * 10;
+          var x0 = (cx + Math.cos(a) * r0).toFixed(1);
+          var y0 = (cy + Math.sin(a) * r0).toFixed(1);
+          var x1 = (cx + Math.cos(a) * r1).toFixed(1);
+          var y1 = (cy + Math.sin(a) * r1).toFixed(1);
+          var mx = ((cx + Math.cos(a) * (r0 + r1) / 2) + (Math.random() * 5 - 2.5)).toFixed(1);
+          var my = ((cy + Math.sin(a) * (r0 + r1) / 2) + (Math.random() * 5 - 2.5)).toFixed(1);
+          rays += '<path d="M' + x0 + ' ' + y0 + 'Q' + mx + ' ' + my + ' ' + x1 + ' ' + y1 + '" ' +
+            'stroke="' + COLORS[i % COLORS.length] + '" fill="none" ' +
+            'stroke-width="1.6" stroke-linecap="round"/>';
+        }
+        for (var j = 0; j < 6; j++) {
+          var da = Math.random() * Math.PI * 2, dr = 26 + Math.random() * 14;
+          dots += '<circle cx="' + (cx + Math.cos(da) * dr).toFixed(1) + '" cy="' +
+            (cy + Math.sin(da) * dr).toFixed(1) + '" r="' + (1 + Math.random() * 1.3).toFixed(1) +
+            '" fill="' + COLORS[(j + 2) % COLORS.length] + '"/>';
+        }
+        var burst = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        burst.setAttribute("class", "egg-burst");
+        burst.setAttribute("viewBox", "0 0 " + parentBox.width + " " + parentBox.height);
+        burst.setAttribute("preserveAspectRatio", "none");
+        burst.innerHTML = rays + dots;
+        host.appendChild(burst);
+
+        if (wish) { wish.textContent = "祝你有美好的一天"; wish.classList.add("show"); }
+        setTimeout(function () { if (wish) wish.classList.remove("show"); }, 1900);
+        setTimeout(function () { if (burst.parentNode) burst.parentNode.removeChild(burst); }, 2200);
       });
-    }
+    });
+  }
+
+  async function showOverview() {
+    if (!await loadOverviewData()) return;
+    document.body.classList.add("page-monitor");
+    showView(overviewHTML(overviewCache), "Fund Overview | Turkey Fund Monitor");
+    bindEasterEggs();
     loadFx();
+    loadBrief();
+  }
+
+  async function showUniverse() {
+    if (!await loadOverviewData()) return;
+    document.body.classList.add("page-monitor");
+    showView(universeHTML(overviewCache), "Fund Overview | Turkey Fund Monitor");
+    bindEasterEggs();
+    loadFx();
+    loadBrief();
   }
 
   /* --------------------------------------------------------- donut chart */
@@ -340,7 +581,7 @@
     var size = 214, cx = 107, cy = 107, r = 78, sw = 27;
     var C = 2 * Math.PI * r, offset = 0, parts = "";
     rows.forEach(function (a) {
-      var color = a.color || "#93a9c0";
+      var color = a.color || "#8C9A7B";
       var len = C * (Number(a.percentage) / 100);
       var gap = Math.min(1.6, len * 0.22);
       var dash = Math.max(0.1, len - gap), rest = C - dash;
@@ -358,10 +599,10 @@
     });
     return '<svg viewBox="0 0 ' + size + " " + size + '" role="img" aria-label="基金资产配置环形图">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r +
-      '" fill="none" stroke="#e6edf5" stroke-width="' + sw + '"/>' + parts +
-      '<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" fill="#0d234a" ' +
+      '" fill="none" stroke="#E7E4D9" stroke-width="' + sw + '"/>' + parts +
+      '<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" fill="#333E30" ' +
       'font-size="21" font-weight="600" style="letter-spacing:-0.02em">' + esc(code) + '</text>' +
-      '<text x="' + cx + '" y="' + (cy + 18) + '" text-anchor="middle" fill="#64758c" ' +
+      '<text x="' + cx + '" y="' + (cy + 18) + '" text-anchor="middle" fill="#727D6B" ' +
       'font-size="9">资产配置</text>' +
       '</svg>';
   }
@@ -443,14 +684,24 @@
 
   function detailHTML(d) {
     var meta = d.field_meta || {};
-    var info = INFO_FIELDS.map(function (f) {
+    // The unit NAV is promoted out of the six-row table into the key-figure
+    // band below the masthead; the remaining five fields stay in Fund
+    // Information. No field is dropped — only re-ranked.
+    var info = INFO_FIELDS.filter(function (f) { return f[0] !== "last_price"; }).map(function (f) {
       var p = provAttrs(meta, f[0]);
       return '<div class="info-row" title="' + esc(p.title) + '"><div><div class="ir-en">' + f[1] +
         '</div><div class="ir-cn">' + f[2] + '</div></div><div class="ir-val num">' +
         infoValue(f[0], d.info[f[0]], f[3]) + p.marker + "</div></div>";
     }).join("");
 
-    var alloc = d.allocation || [];
+    var alloc = (d.allocation || []).map(function (a, i) {
+      var b = {};
+      for (var k in a) {
+        if (Object.prototype.hasOwnProperty.call(a, k)) b[k] = a[k];
+      }
+      b.color = warmAllocColor(a.color, i);   // display colour only
+      return b;
+    });
     var legend = alloc.map(function (a) {
       var pct = Number(a.percentage);
       return '<div class="legend-item"><div class="li-top">' +
@@ -467,34 +718,80 @@
     var total = d.allocation_total;
     var allocProv = provAttrs(meta, "allocation");
 
-    var rets = RET_FIELDS.map(function (f) {
+    // The four return figures sit in one quiet row under the NAV, separated by
+    // hairlines — typographic, not four boxed widgets.
+    var navProv = provAttrs(meta, "last_price");
+    var retChips = RET_FIELDS.map(function (f) {
       var r = fmtRet(d.returns[f[0]]);
       var p = provAttrs(meta, f[0]);
-      return '<div class="ret-card" title="' + esc(p.title) + '"><div class="rt-en">' + f[1] + '</div>' +
-        '<div class="rt-cn">' + f[2] + '</div>' +
-        '<div class="rt-val ' + r.cls + ' num">' + r.text + p.marker + '</div>' +
-        '<div class="rt-sub">' + r.sub + "</div></div>";
+      return '<div class="kf-ret" title="' + esc(p.title) + '">' +
+        '<div class="kfr-k">' + f[2] + '<span class="kfr-en">' + f[1] + '</span></div>' +
+        '<div class="kfr-v ' + r.cls + ' num">' + r.text + p.marker + "</div>" +
+        '<div class="kfr-s">' + esc(r.sub) + "</div></div>";
     }).join("");
 
-    var tabs = (overviewCache ? overviewCache.funds : []).map(function (f) {
-      return '<a class="fs-tab' + (f.code === d.code ? " active" : "") + '" href="#/' + esc(f.code) + '">' +
-        '<span class="fs-code">' + esc(f.code) + '</span><span class="fs-name">' + esc(f.name) +
-        "</span></a>";
+    // Compact dropdown switcher. Short labels are presentation metadata;
+    // any additional fund returned by the API is still offered as a fallback.
+    var pickerFunds = FUND_ORDER.map(function (code) {
+      return { code: code, name: FUND_SHORT[code] || code };
+    });
+    (overviewCache ? overviewCache.funds : []).forEach(function (f) {
+      if (FUND_ORDER.indexOf(f.code) < 0) {
+        pickerFunds.push({ code: f.code, name: f.name || f.code });
+      }
+    });
+    var options = pickerFunds.map(function (f) {
+      return '<button type="button" class="code-option" role="option" data-code="' + esc(f.code) +
+        '" aria-selected="' + (f.code === d.code ? "true" : "false") + '">' +
+        '<span class="co-code">' + esc(f.code) + "</span>" +
+        '<span class="co-name">' + esc(f.name) + "</span></button>";
     }).join("");
 
-    // V3.2: no duplicated 基金数据日期 / 系统更新时间 / 来源 lines. The header
-    // alone carries the Beijing calendar date; all three backend timestamps
-    // remain stored separately in the database for traceability.
-    return '<div class="crumbs"><a href="#/">Overview 总览</a><span class="sep">/</span>' +
-      '<span class="cur">' + esc(d.code) + " · " + esc(d.name) + "</span></div>" +
-      '<nav class="fund-switch">' + tabs +
-      '<span class="fs-spacer"></span><a class="fs-back" href="#/">&larr; 返回总览</a></nav>' +
-      '<div class="detail-hero"><div><div class="dh-title"><span class="dh-code">' + esc(d.code) + '</span>' +
-      '<span class="dh-name">' + esc(d.name) + "</span></div>" +
-      (d.official_name ? '<div class="dh-official">' + esc(d.official_name) + "</div>" : "") +
-      "</div></div>" +
+    // Reading order borrowed from a research note: masthead, key figures, the
+    // NAV series (the one large data surface), then the supporting blocks.
+    // V3.2: no duplicated 基金数据日期 / 系统更新时间 / 来源 lines.
+    return '<div class="detail-topbar">' +
+      '<a class="back-overview" href="/monitor">← Fund Universe</a>' +
+      "</div>" +
 
-      '<div class="detail-grid">' +
+      '<header class="detail-hero">' +
+        '<div class="dh-title">' +
+          '<span class="code-picker" id="codePicker">' +
+            '<button type="button" class="code-picker-trigger" id="codeTrigger" ' +
+              'aria-haspopup="listbox" aria-expanded="false" aria-label="切换基金">' +
+              '<span class="dh-code">' + esc(d.code) + "</span>" +
+              '<span class="code-caret" aria-hidden="true"></span>' +
+            "</button>" +
+            '<div class="code-menu" id="codeMenu" role="listbox" hidden>' + options + "</div>" +
+          "</span>" +
+          '<span class="dh-name">' + esc(FUND_SHORT[d.code] || d.name) + "</span>" +
+        "</div>" +
+        (d.official_name ? '<div class="dh-official">' + esc(d.official_name) + "</div>" : "") +
+        (d.management_company ? '<div class="dh-mgmt">' + esc(d.management_company) + "</div>" : "") +
+      "</header>" +
+
+      '<section class="kf-band">' +
+        '<div class="kf-nav"' + (navProv.title ? ' title="' + esc(navProv.title) + '"' : "") + ">" +
+          '<div class="kfn-k">最新单位净值<span class="kfn-en">NAV per unit</span></div>' +
+          '<div class="kfn-v num">' + infoValue("last_price", d.info.last_price, "price") +
+            navProv.marker + '<span class="kfn-unit">TL</span></div>' +
+        "</div>" +
+        '<div class="kf-rets">' + retChips + "</div>" +
+      "</section>" +
+
+      '<section class="nav-panel"><div class="nav-head"><div>' +
+        '<div class="ph-title">NAV Trend</div>' +
+        '<div class="ph-cn">历史单位净值走势</div>' +
+        '<div class="nav-meta" id="navMeta"></div></div>' +
+        '<div class="period-tabs">' +
+          ["1m", "3m", "1y"].map(function (p) {
+            var label = { "1m": "近 1 个月", "3m": "近 3 个月", "1y": "近 1 年" }[p];
+            return '<button class="period-btn' + (p === navPeriod ? " active" : "") +
+              '" data-period="' + p + '">' + label + "</button>";
+          }).join("") +
+        '</div></div><div id="navBody"></div></section>' +
+
+      '<div class="detail-lower">' +
         '<section class="panel panel-info"><div class="panel-head"><div>' +
           '<div class="ph-title">Fund Information</div>' +
           '<div class="ph-cn">基金基本信息</div></div></div>' +
@@ -513,24 +810,7 @@
           '<div class="asset-foot"><div class="af-total">合计 Total<strong class="num' +
           (sumBad ? " neg" : "") + '">' + (alloc.length ? fmtPct2(total) : "—") + "</strong></div>" +
           '<div class="af-total">' + (sumBad ? "占比合计异常 · 待复核" : "") + "</div></div></section>" +
-
-        '<section class="panel panel-return"><div class="panel-head"><div>' +
-          '<div class="ph-title">Return Information</div>' +
-          '<div class="ph-cn">收益表现</div></div></div>' +
-          '<div class="return-grid">' + rets + "</div></section>" +
       "</div>" +
-
-      '<section class="nav-panel"><div class="nav-head"><div>' +
-        '<div class="ph-title">NAV Trend</div>' +
-        '<div class="ph-cn">历史单位净值走势</div>' +
-        '<div class="nav-meta" id="navMeta"></div></div>' +
-        '<div class="period-tabs">' +
-          ["1m", "3m", "1y"].map(function (p) {
-            var label = { "1m": "近 1 个月", "3m": "近 3 个月", "1y": "近 1 年" }[p];
-            return '<button class="period-btn' + (p === navPeriod ? " active" : "") +
-              '" data-period="' + p + '">' + label + "</button>";
-          }).join("") +
-        '</div></div><div id="navBody"></div></section>' +
 
       officialSourcesHTML(d);
   }
@@ -567,25 +847,25 @@
     for (var i = 0; i <= 4; i++) {
       var v = lo + (hi - lo) * i / 4, y = Y(v);
       grid += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) +
-        '" y2="' + y.toFixed(1) + '" stroke="#e6edf5" stroke-width="1"/>';
+        '" y2="' + y.toFixed(1) + '" stroke="#E7E4D9" stroke-width="1"/>';
       ticks += '<text x="' + (L - 10) + '" y="' + (y + 3.5).toFixed(1) +
-        '" text-anchor="end" fill="#93a2b5" font-size="10">' + trNum(v, 2) + "</text>";
+        '" text-anchor="end" fill="#9AA191" font-size="10">' + trNum(v, 2) + "</text>";
     }
     var xlabels = "";
     [0, 0.25, 0.5, 0.75, 1].forEach(function (q) {
       var idx = Math.round(q * (pts.length - 1)), p = pts[idx];
       xlabels += '<text x="' + X(p.date).toFixed(1) + '" y="' + (H - 8) +
-        '" text-anchor="middle" fill="#93a2b5" font-size="10">' +
+        '" text-anchor="middle" fill="#9AA191" font-size="10">' +
         esc(p.date.slice(5).replace("-", ".")) + "</text>";
     });
     box.innerHTML = '<div class="chart-wrap" id="chartWrap">' +
       '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" id="navSvg">' +
       grid + ticks + xlabels +
-      '<path d="' + line + '" fill="none" stroke="#12305b" stroke-width="2" ' +
+      '<path d="' + line + '" fill="none" stroke="#5B6854" stroke-width="2" ' +
       'vector-effect="non-scaling-stroke" stroke-linejoin="round"/>' +
       '<line id="navCursor" x1="0" y1="' + T + '" x2="0" y2="' + (H - B) +
-      '" stroke="#93a2b5" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>' +
-      '<circle id="navDot" r="4" fill="#12305b" stroke="#ffffff" stroke-width="2" style="display:none"/>' +
+      '" stroke="#9AA191" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>' +
+      '<circle id="navDot" r="4" fill="#5B6854" stroke="#FCFAF5" stroke-width="2" style="display:none"/>' +
       "</svg><div class='nav-tooltip' id='navTip' style='display:none'></div></div>" +
       '<div class="nav-axis"><span>单位净值 (TL)</span><span>历史净值 / NAV</span></div>';
 
@@ -633,16 +913,38 @@
     catch (e) { connectionError(e); return; }
     var d = j.fund;
     paintHeader(d.status || (overviewCache && overviewCache.status) || {});
+    document.body.classList.remove("page-monitor");
     $("viewOverview").classList.add("hidden");
     var el = $("viewDetail");
     el.classList.remove("hidden");
     if (d.empty) {
-      el.innerHTML = '<div class="crumbs"><a href="#/">Overview 总览</a></div>' +
+      el.innerHTML = '<div class="detail-topbar">' +
+        '<a class="back-overview" href="/monitor">← Fund Universe</a></div>' +
         '<div class="nav-empty"><div class="ne-title">暂无数据</div></div>';
       return;
     }
     el.innerHTML = detailHTML(d);
     document.title = d.code + " | Turkey Fund Monitor";
+    var codePicker = $("codePicker"), codeTrigger = $("codeTrigger"), codeMenu = $("codeMenu");
+    if (codeTrigger && codePicker && codeMenu) {
+      codeTrigger.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var open = codePicker.classList.toggle("open");
+        codeTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+        codeMenu.hidden = !open;
+      });
+      codeMenu.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var opt = ev.target.closest(".code-option");
+        if (!opt) return;
+        codeMenu.hidden = true;
+        codePicker.classList.remove("open");
+        codeTrigger.setAttribute("aria-expanded", "false");
+        if (opt.dataset.code && opt.dataset.code !== d.code) {
+          location.hash = "#/" + encodeURIComponent(opt.dataset.code);
+        }
+      });
+    }
     el.querySelectorAll(".period-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         navPeriod = btn.dataset.period;
@@ -657,7 +959,13 @@
 
   function route() {
     var m = location.hash.match(/^#\/([A-Za-z0-9]+)/);
-    if (m) showDetail(m[1].toUpperCase()); else showOverview();
+    if (m) {
+      showDetail(m[1].toUpperCase());
+    } else if (location.pathname.replace(/\/$/, "") === "/funds") {
+      showUniverse();
+    } else {
+      showOverview();
+    }
     window.scrollTo(0, 0);
   }
 
@@ -670,6 +978,15 @@
     if (window.__clockTimer) clearInterval(window.__clockTimer);
     window.__clockTimer = setInterval(tickClock, 1000);   // live seconds, single global clock
     window.addEventListener("hashchange", route);
+    document.addEventListener("click", function () {
+      document.querySelectorAll(".code-picker.open").forEach(function (p) {
+        p.classList.remove("open");
+        var t = p.querySelector(".code-picker-trigger");
+        var m = p.querySelector(".code-menu");
+        if (t) t.setAttribute("aria-expanded", "false");
+        if (m) m.hidden = true;
+      });
+    });
     route();                        // route() itself fetches /api/overview
   }
   boot();

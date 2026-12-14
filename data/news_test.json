@@ -1,0 +1,839 @@
+{
+  "generated_at": "2026-12-09T15:42:41+08:00",
+  "state": "ok",
+  "stats": {
+    "sources_total": 5,
+    "sources_ok": 5,
+    "sources_failed": 0,
+    "fetched_total": 187,
+    "matched_total": 60,
+    "unique_total": 45,
+    "summarized_total": 44
+  },
+  "sources": [
+    {
+      "id": "cbrt",
+      "name": "CBRT 土耳其央行",
+      "url": "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Bottom+Menu/Diger/RSS/Basin+Duyurulari",
+      "kind": "atom",
+      "status": "ok",
+      "fetched": 20,
+      "matched": 5,
+      "error": null,
+      "elapsed_ms": 1888
+    },
+    {
+      "id": "aa",
+      "name": "Anadolu Agency 阿纳多卢通讯社",
+      "url": "https://www.aa.com.tr/tr/rss/default?cat=ekonomi",
+      "kind": "rss",
+      "status": "ok",
+      "fetched": 30,
+      "matched": 10,
+      "error": null,
+      "elapsed_ms": 1889
+    },
+    {
+      "id": "bloomberght",
+      "name": "Bloomberg HT",
+      "url": "https://www.bloomberght.com/rss",
+      "kind": "rss",
+      "status": "ok",
+      "fetched": 50,
+      "matched": 17,
+      "error": null,
+      "elapsed_ms": 2276
+    },
+    {
+      "id": "forbes",
+      "name": "Forbes Türkiye",
+      "url": "https://www.forbes.com.tr/rss",
+      "kind": "rss",
+      "status": "ok",
+      "fetched": 27,
+      "matched": 5,
+      "error": null,
+      "elapsed_ms": 6115
+    },
+    {
+      "id": "trt",
+      "name": "TRT Haber 经济",
+      "url": "https://www.trthaber.com/ekonomi_articles.rss",
+      "kind": "rss",
+      "status": "ok",
+      "fetched": 60,
+      "matched": 23,
+      "error": null,
+      "elapsed_ms": 4116
+    }
+  ],
+  "items": [
+    {
+      "id": "476cfa5f4fbb",
+      "title_original": "Altın güne düşüşle başladı, işte fiyatlar...",
+      "title_zh": "土耳其金价开盘走低",
+      "summary_zh": "以里拉计价的黄金开盘下跌，gram altın 报 6,167 里拉、çeyrek altın 10,273 里拉、Cumhuriyet altını 40,857 里拉，金价回落直接影响居民以黄金保值的资产表现。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-09",
+      "link": "https://www.trthaber.com/haber/ekonomi/altin-gune-dususle-basladi-iste-fiyatlar-965923.html",
+      "body_original": "Gram altın, güne düşüşle başlamasının ardından 6 bin 167 liradan işlem görüyor. Çeyrek altın 10 bin 273 liradan, Cumhuriyet altını 40 bin 857 liradan satılıyor.",
+      "matched_terms": [
+        "altin"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "782f6ce56a8a",
+      "title_original": "Yılın son faiz kararı yarın açıklanacak",
+      "title_zh": "土耳其央行年内最后一次利率决议将于明日公布",
+      "summary_zh": "接受调查的经济学家预计土耳其央行将把政策利率维持在 36%，该决议将决定里拉资产的短期定价与信贷成本。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-09",
+      "link": "https://www.trthaber.com/haber/ekonomi/yilin-son-faiz-karari-yarin-aciklanacak-965904.html",
+      "body_original": "Yurt içinde gözler Türkiye Cumhuriyet Merkez Bankasının (TCMB) faiz kararına çevrilirken, yarın açıklanacak karar öncesi beklenti anketine katılan ekonomistler, aralık ayında TCMB'nin politika faizini yüzde 36 seviyesinde sabit tutmasını bekliyor.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "afb01dd866af",
+      "title_original": "ABD Başkanı Donald Trump’ın faiz kararı için Fed üyelerine e-posta gönderdiği ortaya çıktı",
+      "title_zh": "报道称特朗普在利率决议前致信美联储理事要求降息",
+      "summary_zh": "有报道称特朗普在关键决议前向美联储理事发邮件要求降息，若属实将加剧市场对美联储独立性的疑虑并影响全球利率预期。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "forbes",
+      "source_name": "Forbes Türkiye",
+      "published": "2026-12-09",
+      "link": "https://www.forbes.com.tr/ekonomi/abd-baskani-donald-trump-in-faiz-karari-icin-fed-uyelerine-e-posta-gonderdigi-ortaya-cikti",
+      "body_original": "ABD Başkanı Donald Trump’ın, kritik karar öncesinde Fed kurulu üyelerine e-posta göndererek faiz indirimi talep ettiği iddia edildi.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "7d88c5977109",
+      "title_original": "Çin'de enflasyona petrol desteği",
+      "title_zh": "产能过剩与低油价拖累中国通胀",
+      "summary_zh": "产能过剩和油价下跌压低中国生产者与消费者价格指数，中国低通胀通过全球需求和大宗商品价格间接影响土耳其出口环境。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/cin-de-enflasyona-petrol-destegi-3797111",
+      "body_original": "Aşırı üretim ve petrol fiyatlarındaki ucuzlama Çin'de üretici ve tüketici fiyat endekslerini aşağıya çekti",
+      "matched_terms": [
+        "enflasyon",
+        "petrol"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "15951a21b510",
+      "title_original": "Altın Fed kararı öncesi dar aralıkta işlem görüyor",
+      "title_zh": "美联储决议前金价窄幅波动",
+      "summary_zh": "在美联储年内最后一次政策会议前金价窄幅整理，投资者转向关注未来数月利率路径，这关系到以里拉计价黄金的相对吸引力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/altin-fed-karari-oncesi-dar-aralikta-islem-goruyor-3797095",
+      "body_original": "Altın fiyatları, Fed'in yılın son politika toplantısı öncesinde dar aralıkta işlem görüyor. Yatırımcılar dikkatlerini önümüzdeki aylarda merkez bankasının faiz oranı gidişatına çevirdi.",
+      "matched_terms": [
+        "altin"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "c5d0ca5b1cd5",
+      "title_original": "Petrolde yeniden 90 dolar testi",
+      "title_zh": "油轮遇袭后布伦特原油再度测试 90 美元",
+      "summary_zh": "油轮袭击推动布伦特原油在 90 美元附近徘徊，能源价格维持高位将加大土耳其这一能源净进口国的进口账单与通胀压力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/petrolde-yeniden-90-dolar-testi-3797093",
+      "body_original": "Tanker saldırılarıyla Brent petrol 90 dolar civarında seyrediyor.",
+      "matched_terms": [
+        "petrol"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "b0840daa4775",
+      "title_original": "Yapay zeka devlerinde güvenlik ve finansman gündemi",
+      "title_zh": "人工智能巨头聚焦安全与融资议题",
+      "summary_zh": "人工智能网络安全风险升温、Anthropic 纳入指数遇阻，反映科技板块融资与估值环境变化，并间接影响全球风险偏好。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/yapay-zeka-devlerinde-guvenlik-ve-finansman-gundemi-3797091",
+      "body_original": "Yapay zekanın siber güvenlik riskleri gündemdeyken Anthropic'in endekslere girişine itirazlar artıyor",
+      "matched_terms": [
+        "finansman"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "26b68aee7730",
+      "title_original": "SPK, dört şirkette ortakların pay satış başvurularını reddetti",
+      "title_zh": "土耳其资本市场委员会驳回四家公司股东减持申请",
+      "summary_zh": "SPK 驳回 Anel Elektrik、Onur Yüksek Teknoloji、Kervansaray Yatırım Holding 和 Hun Yenilenebilir Enerji 股东出售或转让股份的申请，显示监管对股东减持保持审慎。",
+      "category": "funds_capital",
+      "category_label": "基金与资本市场",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/spk-dort-sirkette-ortaklarin-pay-satis-basvurularini-reddetti-3797081",
+      "body_original": "SPK, Anel Elektrik, Onur Yüksek Teknoloji, Kervansaray Yatırım Holding ve Hun Yenilenebilir Enerji ortaklarının paylarının satışına veya devrine ilişkin başvurularını reddetti.",
+      "matched_terms": [
+        "spk"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "491cb37cf861",
+      "title_original": "Garanti BBVA, uluslararası piyasalardan yeni finansman sağladı",
+      "title_zh": "Garanti BBVA 从国际市场获得 1.35 亿美元和 1.6 亿欧元融资",
+      "summary_zh": "该行通过基于汇款流的未来现金流交易完成融资，表明土耳其银行仍具备进入国际资本市场筹资的能力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/garanti-bbva-uluslararasi-piyasalardan-yeni-finansman-sagladi-3797075",
+      "body_original": "Garanti BBVA, havale akımlarına dayalı gelecekteki nakit akışı işlemiyle uluslararası piyasalardan 135 milyon dolar ve 160 milyon euro finansman sağladı.",
+      "matched_terms": [
+        "finansman"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "eabd51e7826c",
+      "title_original": "Bessent: Dünyaya İran petrolü olmadan yaşanabileceğini kanıtladık",
+      "title_zh": "贝森特称已证明世界可在没有伊朗石油的情况下运转",
+      "summary_zh": "美国财长贝森特称制裁前 100 天伊朗石油收入崩溃、预计伊朗经济同比萎缩 25%，制裁走向与油价波动将影响土耳其能源成本。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-09",
+      "link": "https://www.bloomberght.com/bessent-dunyaya-iran-petrolu-olmadan-yasanabilecegini-kanitladik-3797074",
+      "body_original": "ABD Hazine Bakanı Scott Bessent, ekonomik baskı kampanyasının ilk 100 gününde İran'ın petrol gelirlerinin çöktüğünü savundu. Bessent, Hazine Bakanlığının İran ekonomisinde Mart'tan Mart'a uzanan dönemde yüzde 25 daralma beklediğini açıkladı.",
+      "matched_terms": [
+        "petrol"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "c989f0393487",
+      "title_original": "İnşaat maliyet endeksi ekimde aylık yüzde 1,84, yıllık yüzde 31,91 arttı",
+      "title_zh": "土耳其 10 月建筑成本指数环比涨 1.84%、同比涨 31.91%",
+      "summary_zh": "建筑成本同比上涨近三成，成本压力将传导至房价与房地产开发项目定价，是观察土耳其楼市成本端的重要指标。",
+      "category": "real_estate",
+      "category_label": "房地产市场",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/insaat-maliyet-endeksi-ekimde-aylik-yuzde-1-84-yillik-yuzde-31-91-artti/4152664",
+      "body_original": "İnşaat maliyet endeksi, ekimde aylık bazda yüzde 1,84, yıllık yüzde 31,91 artış gösterdi.",
+      "matched_terms": [
+        "insaat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "58ff6c96bf4c",
+      "title_original": "Türkiye'de yılın 11 ayında 53 ilin ihracatı arttı",
+      "title_zh": "土耳其前 11 个月 53 个省份出口实现增长",
+      "summary_zh": "贸易部称 1—11 月有 32 个省份出口额超过 10 亿美元、53 个省份出口增长，出口在地域上的扩散有助于缓解经常账户压力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/turkiyede-yilin-11-ayinda-53-ilin-ihracati-artti/4152639",
+      "body_original": "Ticaret Bakanlığı, ocak-kasım döneminde 32 ilin ihracatının 1 milyar doların üzerine çıktığını, 53 ilde ihracat artışı yaşandığını bildirdi.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "1186930998ab",
+      "title_original": "AJet küresel risklere rağmen büyümesini hız kesmeden sürdürüyor",
+      "title_zh": "AJet 称尽管面临全球风险仍保持增长",
+      "summary_zh": "土耳其航空董事会主席称 AJet 过去一年客运量增长约 12%、年底目标 2600 万人次并继续扩充机队，反映航空需求与运力投资仍具韧性。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/ajet-kuresel-risklere-ragmen-buyumesini-hiz-kesmeden-surduruyor/4152599",
+      "body_original": "THY Yönetim Kurulu ve İcra Komitesi Başkanı Murat Şeker, AJet'in yolcu sayısını son bir yılda yaklaşık yüzde 12 artırarak yıl sonunda 26 milyona ulaştırmayı hedeflediğini, şirketin kapasitesini ve filosunu büyütmeye devam ettiğini belirtti.",
+      "matched_terms": [
+        "buyume"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "de2d2ace2374",
+      "title_original": "Küresel piyasalarda gözler Fed'in faiz kararına çevrildi",
+      "title_zh": "全球市场聚焦美联储今日利率决议",
+      "summary_zh": "全球市场等待美联储当日公布的利率决议，其结果将通过美元与全球风险偏好传导至里拉和土耳其资产。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/kuresel-piyasalarda-gozler-fedin-faiz-kararina-cevrildi/4152594",
+      "body_original": "Küresel piyasalarda gözler ABD Merkez Bankasının (Fed) bugün açıklayacağı faiz kararına çevrildi.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "6b5c8ffe16d9",
+      "title_original": "SPK'den borçlanma aracı ve kira sertifikası ihraçlarına onay",
+      "title_zh": "土耳其资本市场委员会批准债券与租赁凭证发行",
+      "summary_zh": "SPK 批准多家公司的债券发行以及租赁凭证（kira sertifikası）和资产支持证券（VDMK）发行申请，有助于拓宽企业融资渠道。",
+      "category": "funds_capital",
+      "category_label": "基金与资本市场",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/spkden-borclanma-araci-ve-kira-sertifikasi-ihraclarina-onay/4152372",
+      "body_original": "Sermaye Piyasası Kurulu (SPK), çeşitli şirketlerin borçlanma aracı ihracı ile kira sertifikası ve varlığa dayalı menkul kıymet (VDMK) ihracı başvurularını onayladı.",
+      "matched_terms": [
+        "spk"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "92b6f493cc9f",
+      "title_original": "ABD'den İran petrolünün taşınmasına aracılık eden uluslararası ağa yaptırım",
+      "title_zh": "美国制裁协助运输伊朗石油的国际网络",
+      "summary_zh": "美国财政部制裁与前乌克兰议员、俄罗斯公民 Viktor Baranskyi 相关的国际海运网络，指控其协助运输和销售伊朗石油，制裁升级可能扰动油价与土耳其能源进口成本。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-09",
+      "link": "https://www.aa.com.tr/tr/ekonomi/abdden-iran-petrolunun-tasinmasina-aracilik-eden-uluslararasi-aga-yaptirim/4152187",
+      "body_original": "ABD Hazine Bakanlığı, İran petrolünün taşınmasına ve satışına aracılık eden, eski Ukraynalı milletvekili ve Rusya vatandaşı Viktor Baranskyi ile bağlantılı uluslararası deniz taşımacılığı ağına yaptırım uyguladı.",
+      "matched_terms": [
+        "petrol"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "51603356ef00",
+      "title_original": "Altın fiyatlarında son durum",
+      "title_zh": "伊斯坦布尔贵金属市场标准金公斤价升至 622.7 万里拉",
+      "summary_zh": "伊斯坦布尔交易所贵金属市场标准金公斤价收于 622.7 万里拉，反映以里拉计价的黄金继续走高。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-08",
+      "link": "https://www.trthaber.com/haber/ekonomi/altin-fiyatlarinda-son-durum-965862.html",
+      "body_original": "Borsa İstanbul Kıymetli Madenler ve Kıymetli Taşlar Piyasası'nda (KMKTP) standart altının kilogram fiyatı, günün sonunda 6 milyon 227 bin liraya çıktı.",
+      "matched_terms": [
+        "altin"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "bebe58ac2533",
+      "title_original": "Türk lirasıyla dış ticaret hacmi 11 ayda 1,5 trilyon lirayı aştı",
+      "title_zh": "土耳其里拉计价对外贸易额前 11 个月突破 1.5 万亿里拉",
+      "summary_zh": "1—11 月里拉计价对外贸易额同比增长 13.9% 至 1 兆 5,176 亿里拉，显示以本币结算的贸易规模持续扩大。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-08",
+      "link": "https://www.trthaber.com/haber/ekonomi/turk-lirasiyla-dis-ticaret-hacmi-11-ayda-15-trilyon-lirayi-asti-965811.html",
+      "body_original": "Türk lirasıyla dış ticaret hacmi, ocak-kasım döneminde geçen yılın aynı dönemine kıyasla yüzde 13,9 artarak 1 trilyon 517 milyar 619 milyon liraya ulaştı.",
+      "matched_terms": [
+        "dis ticaret"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "a179623c7005",
+      "title_original": "Kasım ayının en çok kazandıranı mevduat faizi oldu",
+      "title_zh": "11 月实际收益最高的是存款利率",
+      "summary_zh": "以 CPI 折算后，11 月存款（毛）月实际收益率为 1.76%，为当月最高，反映高利率环境下存款仍是具吸引力的保值工具。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-08",
+      "link": "https://www.trthaber.com/haber/ekonomi/kasim-ayinin-en-cok-kazandirani-mevduat-faizi-oldu-965810.html",
+      "body_original": "Tüketici fiyat endeksi (TÜFE) ile indirgendiğinde kasımda en yüksek aylık reel getiri, yüzde 1,76 ile mevduat faizinde (brüt) gerçekleşti.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "bdcd1fc44409",
+      "title_original": "Gözler Merkez Bankası'nın faiz kararında olacak",
+      "title_zh": "市场聚焦土耳其央行利率决议",
+      "summary_zh": "经济学家预计土耳其央行将在周四会议上把政策利率维持在 36%，决议结果将影响里拉与债券市场。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-08",
+      "link": "https://www.trthaber.com/haber/ekonomi/gozler-merkez-bankasinin-faiz-kararinda-olacak-965775.html",
+      "body_original": "Yurt içinde gözler Türkiye Cumhuriyet Merkez Bankasının (TCMB) faiz kararına çevrilirken, perşembe günü açıklanacak karar öncesi beklenti anketine katılan ekonomistler, aralık ayında TCMB'nin politika faizini yüzde 36 seviyesinde sabit tutmasını bekliyor.",
+      "matched_terms": [
+        "faiz",
+        "merkez bankasi"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "2c5e5ed4fb01",
+      "title_original": "İhracat pazarları ikliminde iyileşme üst üste 35'inci aya taşındı",
+      "title_zh": "土耳其出口市场景气指数连续第 35 个月改善",
+      "summary_zh": "伊斯坦布尔工业协会出口市场景气指数 11 月降至 52.3 但仍高于荣枯线，表明外需条件连续第 35 个月改善。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "forbes",
+      "source_name": "Forbes Türkiye",
+      "published": "2026-12-08",
+      "link": "https://www.forbes.com.tr/ekonomi/ihracat-pazarlari-ikliminde-iyilesme-ust-uste-35-inci-aya-tasindi",
+      "body_original": "İstanbul Sanayi Odası (İSO) Türkiye İmalat Sektörü İhracat Pazarları İklim Endeksi, kasım ayında 52,3'e gerilese de eşik değerin üzerinde kalarak dış talep koşullarındaki iyileşmenin 35'inci aya ulaştığını gösterdi.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "0b09f33955a7",
+      "title_original": "Altın ETF'lerinde para girişi serisi sona erdi",
+      "title_zh": "全球黄金 ETF 结束连续四个月净流入",
+      "summary_zh": "11 月全球黄金 ETF 净流出 16 亿美元，北美和欧洲因流动性需求与高利率预期出现抛售，结束此前四个月净流入。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/altin-etf-lerinde-para-girisi-serisi-sona-erdi-3797070",
+      "body_original": "Küresel altın ETF'lerinden Kasım'da 1,6 milyar dolar çıkış yaşanırken dört aylık para girişi serisi sona erdi. Kuzey Amerika ve Avrupa kaynaklı satışlarda likidite ihtiyacı ve yüksek faiz beklentileri etkili olurken, yıl başından bu yana fonlara toplam giriş 40 milyar dolar oldu.",
+      "matched_terms": [
+        "altin"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "f431c87975d7",
+      "title_original": "ABD'de ticaret açığı teknoloji ithalatının etkisiyle arttı",
+      "title_zh": "科技产品进口推动美国贸易逆差扩大",
+      "summary_zh": "美国 10 月贸易逆差因科技产品进口持续增加而扩大，美国贸易走势关系全球需求与土耳其出口前景。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/abd-de-ticaret-acigi-teknoloji-ithalatinin-etkisiyle-artti-3797061",
+      "body_original": "ABD'de Ekim ayında, teknoloji ürünlerinin ithalatındaki artışın devam etmesiyle ticaret açığı genişledi.",
+      "matched_terms": [
+        "ithalat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "7df30656fd08",
+      "title_original": "Yumurta sektöründen planlı üretim ve öngörülebilir ihracat çağrısı",
+      "title_zh": "土耳其蛋品行业呼吁有计划生产与可预期出口",
+      "summary_zh": "蛋品生产商要求重新评估出口限制、按需发放新生产许可并设立危机时期的蛋品监管委员会，反映食品供给与出口政策的协调需求。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/yumurta-sektorunden-planli-uretim-ve-ongorulebilir-ihracat-cagrisi-3797064",
+      "body_original": "Yumurta üreticileri, ihracat kısıtlamalarının yeniden değerlendirilmesini, yeni üretim lisanslarının ihtiyaca göre verilmesini ve kriz dönemleri için bir Yumurta Regülasyon Konseyi kurulmasını istedi.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "46b289c3b7c6",
+      "title_original": "Türk tekstilcisi 9 ayda Mısır'dan 605 milyon dolar ihracat yaptı",
+      "title_zh": "土耳其纺织企业 9 个月从埃及出口 6.05 亿美元",
+      "summary_zh": "今年前九个月埃及成衣出口达 28.8 亿美元，在埃经营的 200 多家土耳其工厂占其中 21%，显示土耳其纺织产能向海外布局。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/turk-tekstilcisi-9-ayda-misir-dan-605-milyon-dolar-ihracat-yapti-3797043",
+      "body_original": "BİSSE Yönetim Kurulu Başkanı Mustafa Kefeli, bu yılın ilk dokuz ayında Mısır'ın hazır giyim ihracatının 2,88 milyar dolara ulaştığını, Mısır'da faaliyet gösteren 200'ü aşkın Türk fabrikasının bu ihracattaki payının da yüzde 21 olduğunu aktardı.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "2325105e349b",
+      "title_original": "QNB sendikasyon temin etti",
+      "title_zh": "QNB 土耳其完成六档可持续主题银团贷款",
+      "summary_zh": "QNB 土耳其宣布获得六档可持续主题银团贷款，表明土耳其银行在国际银团市场仍具融资能力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/qnb-sendikasyon-temin-etti-3797036",
+      "body_original": "QNB Türkiye 6 dilimi sürdürülebilirlik temalı sendikasyon kredisi sağladığını duyurdu.",
+      "matched_terms": [
+        "sendikasyon"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "95646f634735",
+      "title_original": "Lane: AMB'nin bu ay faiz artırması orantılı tepki olur",
+      "title_zh": "欧洲央行首席经济学家 Lane：本月加息将是“相称”回应",
+      "summary_zh": "欧洲央行首席经济学家 Philip Lane 称若本月决定加息，将是“相称且适度”的举措，欧洲利率路径影响全球金融条件与土耳其外部融资环境。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "bloomberght",
+      "source_name": "Bloomberg HT",
+      "published": "2026-12-08",
+      "link": "https://www.bloomberght.com/lane-ambnin-bu-ay-faiz-artirimi-orantili-tepki-olur-3797033",
+      "body_original": "Avrupa Merkez Bankası (AMB) Başekonomisti Philip Lane, AMB'nin bu ay borçlanma maliyetlerini artırmaya karar vermesi durumunda bu adımın \"orantılı ve ölçülü\" olacağını söyledi.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "bd07162806e6",
+      "title_original": "60 saniyede ekonomide bugün (08 Aralık 2026)",
+      "title_zh": "一分钟看当日经济（2026 年 12 月 8 日）",
+      "summary_zh": "",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-08",
+      "link": "https://www.aa.com.tr/tr/ekonomi/60-saniyede-ekonomide-bugun-08-aralik-2026/4151964",
+      "body_original": "Bir bakışta ekonomide günün gelişmeleri. Halkbank'ın katkılarıyla…",
+      "matched_terms": [
+        "ekonomi"
+      ],
+      "summary_status": "insufficient"
+    },
+    {
+      "id": "8f4347f36bf5",
+      "title_original": "DTÖ: AB'nin ticaret politikası ekonomik güvenlik ve rekabet gücü kaygılarıyla yeniden şekilleniyor",
+      "title_zh": "WTO：欧盟贸易政策因经济安全与竞争力考量重新塑造",
+      "summary_zh": "世贸组织称欧盟贸易政策正因经济安全和竞争力担忧而调整，欧盟贸易取向变化会影响土耳其对欧出口环境。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-08",
+      "link": "https://www.aa.com.tr/tr/ekonomi/dto-abnin-ticaret-politikasi-ekonomik-guvenlik-ve-rekabet-gucu-kaygilariyla-yeniden-sekilleniyor/4151924",
+      "body_original": "Dünya Ticaret Örgütü (DTÖ), Avrupa Birliği'nin (AB) ticaret politikasının ekonomik güvenlik ve rekabet gücü kaygılarıyla yeniden şekillendiğini bildirdi.",
+      "matched_terms": [
+        "ekonomi"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "ddb06e25b020",
+      "title_original": "Japonya ekonomisi daralırken gözler BoJ'a çevrildi",
+      "title_zh": "日本经济萎缩，市场转向关注日本央行",
+      "summary_zh": "日本经济出现萎缩，市场关注日本央行后续货币政策步伐，日本利率正常化会影响全球套利交易与风险资产。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-08",
+      "link": "https://www.aa.com.tr/tr/ekonomi/japonya-ekonomisi-daralirken-gozler-boja-cevrildi/4151544",
+      "body_original": "Japonya ekonomisinde yaşanan daralma, gözleri Japonya Merkez Bankasının (BoJ) gelecek dönemde atacağı para politikası adımlarına çevirdi.",
+      "matched_terms": [
+        "ekonomi"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "a36ea02c23ce",
+      "title_original": "Palandöken Ekonomi Forumu Erzurum'un yurt dışında tanıtımına katkı sağladı",
+      "title_zh": "帕兰德肯经济论坛助力埃尔祖鲁姆海外推介",
+      "summary_zh": "第二届帕兰德肯经济论坛汇聚 65 国代表，主办方称其为城市国际推广和对接外国投资者提供平台；该条目偏活动报道，未披露具体投资数据。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "aa",
+      "source_name": "Anadolu Agency 阿纳多卢通讯社",
+      "published": "2026-12-08",
+      "link": "https://www.aa.com.tr/tr/ekonomi/palandoken-ekonomi-forumu-erzurumun-yurt-disinda-tanitimina-katki-sagladi/4151468",
+      "body_original": "Cumhurbaşkanlığı himayesinde 65 ülkeden temsilciyi Erzurum'da buluşturan 2. Palandöken Ekonomi Forumu, kentin uluslararası alanda tanıtılması ve yabancı yatırımcılarla yeni iş bağlantılarının kurulması açısından önemli bir platform oldu.",
+      "matched_terms": [
+        "ekonomi"
+      ],
+      "summary_status": "limited"
+    },
+    {
+      "id": "3041570a60ee",
+      "title_original": "Türkiye çimento ihracatında dünya ikincisi",
+      "title_zh": "土耳其水泥出口居世界第二",
+      "summary_zh": "土耳其水泥工业协会主席称土耳其水泥产量居全球前五、出口居第二，反映建材行业的外需竞争力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-07",
+      "link": "https://www.trthaber.com/haber/ekonomi/turkiye-cimento-ihracatinda-dunya-ikincisi-965706.html",
+      "body_original": "Türkiye Çimento Sanayicileri Birliği (TÜRKÇİMENTO) Başkanı Adil Sani Konukoğlu, Türkiye'nin çimento üretiminde dünyada ilk 5'te, ihracatında ise ikinci sırada yer aldığını söyledi.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "55513cb6e70a",
+      "title_original": "Altın fiyatları güne nasıl başladı? İşte fiyatlar...",
+      "title_zh": "土耳其金价今日开盘情况",
+      "summary_zh": "gram altın 报 6,175 里拉、çeyrek altın 10,328 里拉、Cumhuriyet altını 41,050 里拉，金价水平直接影响居民黄金资产价值。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-07",
+      "link": "https://www.trthaber.com/haber/ekonomi/altin-fiyatlari-gune-nasil-basladi-iste-fiyatlar-965676.html",
+      "body_original": "Gram altın, güne düşüşle başlamasının ardından 6 bin 175 liradan işlem görüyor. Çeyrek altın 10 bin 328 liradan, Cumhuriyet altını 41 bin 50 liradan satılıyor.",
+      "matched_terms": [
+        "altin"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "599713baf076",
+      "title_original": "SPK'dan yeni adımlar: Sermaye piyasalarında şeffaflık ve denetim artırılıyor",
+      "title_zh": "土耳其资本市场委员会推出新举措：提升透明度与监管",
+      "summary_zh": "SPK 公布提升股权透明度、强化投资基金监管和加强市场稽查的规则与后续工作计划，利好资本市场制度环境。",
+      "category": "funds_capital",
+      "category_label": "基金与资本市场",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-07",
+      "link": "https://www.trthaber.com/haber/ekonomi/spkdan-yeni-adimlar-sermaye-piyasalarinda-seffaflik-ve-denetim-artiriliyor-965669.html",
+      "body_original": "Sermaye Piyasası Kurulu (SPK), pay sahipliği şeffaflığının artırılması, yatırım fonlarına ilişkin düzenlemelerin güçlendirilmesi ve piyasa denetiminin etkinleştirilmesi amacıyla hayata geçirilen düzenlemeler ile gelecek döneme ilişkin çalışmalarını açıkladı.",
+      "matched_terms": [
+        "spk"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "34f3dd1c13c6",
+      "title_original": "Asya Kalkınma Bankası'ndan Türkiye'ye 3,1 milyar dolar finansman",
+      "title_zh": "亚洲开发银行向土耳其提供 31 亿美元融资",
+      "summary_zh": "亚行土耳其主任称迄今已向土耳其公共和私营部门提供 31 亿美元融资，外部多边资金有助于缓解融资成本压力。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-06",
+      "link": "https://www.trthaber.com/haber/ekonomi/asya-kalkinma-bankasindan-turkiyeye-31-milyar-dolar-finansman-965615.html",
+      "body_original": "Asya Kalkınma Bankası Türkiye Direktörü Keiju Mitsuhashi, Türkiye'ye sağladıkları finansmana ilişkin, \"Şu ana kadar kamu ve özel sektörleri içeren 3,1 milyar dolar finansman sağladık\" dedi.",
+      "matched_terms": [
+        "finansman"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "253a22e2e876",
+      "title_original": "Küresel piyasalar Fed'in faiz kararına odaklandı",
+      "title_zh": "全球市场聚焦美联储利率决议",
+      "summary_zh": "本周宏观数据、地缘局势、数字资产安全与 AI 投资回报担忧共同影响定价，市场等待下周美联储利率决议。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-05",
+      "link": "https://www.trthaber.com/haber/ekonomi/kuresel-piyasalar-fedin-faiz-kararina-odaklandi-965536.html",
+      "body_original": "Küresel piyasalarda bu hafta makroekonomik veriler, jeopolitik gelişmeler ve dijital varlıkların güvenliği ile yapay zeka yatırımlarının karlılığına ilişkin endişeler fiyatlamaları etkilerken, gözler gelecek hafta ABD Merkez Bankasının (Fed) faiz kararı ile ülkede açıklanacak enflasyon verilerine çevrildi.",
+      "matched_terms": [
+        "faiz"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "35cdd55ba5aa",
+      "title_original": "Ankara'dan 11 ayda 17,6 milyar dolarlık ihracat",
+      "title_zh": "安卡拉前 11 个月出口 176 亿美元",
+      "summary_zh": "安卡拉今年前 11 个月出口同比增长 21.9% 至 176.5 亿美元，显示首都地区出口动能较强。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-05",
+      "link": "https://www.trthaber.com/haber/ekonomi/ankaradan-11-ayda-176-milyar-dolarlik-ihracat-965533.html",
+      "body_original": "Ankara'dan bu yılın 11 aylık döneminde yapılan ihracat, geçen yılın aynı dönemine göre yüzde 21,9 artarak 17 milyar 647 milyon 663 bin dolara yükseldi.",
+      "matched_terms": [
+        "ihracat"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "c65be549354e",
+      "title_original": "Dış ticaret denetimlerinde 18,6 milyar lira ek tahakkuk ve ceza uygulandı",
+      "title_zh": "土耳其对外贸易稽查追缴与罚款达 186 亿里拉",
+      "summary_zh": "贸易部称前 11 个月通过对进出口的事后与二次核查，作出总额 186 亿里拉的追加计征与处罚决定，反映贸易合规监管趋严。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-05",
+      "link": "https://www.trthaber.com/haber/ekonomi/dis-ticaret-denetimlerinde-186-milyar-lira-ek-tahakkuk-ve-ceza-uygulandi-965512.html",
+      "body_original": "Ticaret Bakanlığı bu yılın 11 ayında dış ticaret işlemleri kapsamında yapılan sonradan ve ikincil kontrol denetimleri sonucunda toplam 18,6 milyar liralık ek tahakkuk ve ceza kararı düzenlendiğini açıkladı.",
+      "matched_terms": [
+        "dis ticaret"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "3117ac834d15",
+      "title_original": "Bakan Bolat: TDT üyeleriyle dış ticaret hacmimiz yaklaşık 25 kat arttı",
+      "title_zh": "贸易部长 Bolat：与突厥国家组织贸易额增长约 25 倍",
+      "summary_zh": "贸易部长称土耳其与突厥国家组织成员的贸易额从 2002 年的 8.71 亿美元增至 2025 年的约 220 亿美元，增长约 25 倍。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-05",
+      "link": "https://www.trthaber.com/haber/ekonomi/bakan-bolat-tdt-uyeleriyle-dis-ticaret-hacmimiz-yaklasik-25-kat-artti-965495.html",
+      "body_original": "Ticaret Bakanı Ömer Bolat, \"Türkiye olarak, Türk Dünyası ile ticari ilişkilerimiz son yirmi yılda çok güçlü bir ivme kazanmıştır. 2002'de TDT üyeleriyle yalnızca 871 milyon dolar olan dış ticaret hacmimiz, 2025'te yaklaşık 25 kat artışla 22 milyar dolara ulaşmıştır\" dedi.",
+      "matched_terms": [
+        "dis ticaret"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "5ca77908d618",
+      "title_original": "İstanbul'da kiralık sosyal konut dönemi başlıyor: İşte başvuru şartları",
+      "title_zh": "伊斯坦布尔启动租赁型社会住房：首批 1071 套",
+      "summary_zh": "伊斯坦布尔面向低收入群体的 1.5 万套租赁社会住房项目首批 1071 套的分配规则已在官方公报刊登，属于住房政策落地，或影响当地租赁市场供给。",
+      "category": "real_estate",
+      "category_label": "房地产市场",
+      "source_id": "trt",
+      "source_name": "TRT Haber 经济",
+      "published": "2026-12-04",
+      "link": "https://www.trthaber.com/haber/ekonomi/istanbulda-kiralik-sosyal-konut-donemi-basliyor-iste-basvuru-sartlari-965432.html",
+      "body_original": "İstanbul'da dar gelirli vatandaşlara yönelik 15 bin kiralık sosyal konut projesinin ilk etabında tahsis edilecek 1071 konuta ilişkin usul ve esaslar belirlendi. TOKİ tarafından hazırlanan yönetmelik Resmi Gazete'de yayımlandı.",
+      "matched_terms": [
+        "konut"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "68ba2fdb0ace",
+      "title_original": "Türk Lirası Likidite Yönetimine İlişkin Basın Duyurusu (2026-51)",
+      "title_zh": "土耳其央行发布里拉流动性管理新闻稿（2026-51）",
+      "summary_zh": "该条目为土耳其央行关于里拉流动性管理的官方新闻稿，订阅源仅提供标题，因此不对具体措施作确定性描述。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "cbrt",
+      "source_name": "CBRT 土耳其央行",
+      "published": "2026-11-26",
+      "link": "http://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/duyurular/basin/2026/duy2026-51",
+      "body_original": "",
+      "matched_terms": [
+        "likidite"
+      ],
+      "summary_status": "limited"
+    },
+    {
+      "id": "9406902c016a",
+      "title_original": "Makroihtiyati Çerçeveye İlişkin Basın Duyurusu (2026-49)",
+      "title_zh": "土耳其央行发布宏观审慎框架新闻稿（2026-49）",
+      "summary_zh": "该条目为土耳其央行关于宏观审慎框架的官方新闻稿，订阅源未提供正文，仅能确认其涉及宏观审慎政策。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "cbrt",
+      "source_name": "CBRT 土耳其央行",
+      "published": "2026-11-11",
+      "link": "http://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/duyurular/basin/2026/duy2026-49",
+      "body_original": "",
+      "matched_terms": [
+        "makroihtiyati"
+      ],
+      "summary_status": "limited"
+    },
+    {
+      "id": "3a6cb3f5a6a9",
+      "title_original": "12 Kasım 2026 Tarihli Enflasyon Raporu 2026-IV Bilgilendirme Toplantısına İlişkin Basın Duyurusu (2026-48)",
+      "title_zh": "土耳其央行发布 11 月 12 日通胀报告说明会新闻稿（2026-48）",
+      "summary_zh": "该条目为土耳其央行关于 2026 年第四份通胀报告说明会的官方新闻稿，订阅源无正文，仅能确认会议主题。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "cbrt",
+      "source_name": "CBRT 土耳其央行",
+      "published": "2026-11-06",
+      "link": "http://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/duyurular/basin/2026/duy2026-48",
+      "body_original": "",
+      "matched_terms": [
+        "enflasyon"
+      ],
+      "summary_status": "limited"
+    },
+    {
+      "id": "73e66b90e7ae",
+      "title_original": "Borsa İstanbul’daki sert düşüş Türk milyarderlerin servetini eritti",
+      "title_zh": "伊斯坦布尔交易所大跌侵蚀土耳其富豪财富",
+      "summary_zh": "9 月爆发的投资基金危机引发股市抛售，导致土耳其最富有人群财富缩水数十亿美元，Aydın Doğan 与 Faruk Eczacıbaşı 跌出富豪榜。",
+      "category": "funds_capital",
+      "category_label": "基金与资本市场",
+      "source_id": "forbes",
+      "source_name": "Forbes Türkiye",
+      "published": "2026-11-02",
+      "link": "https://www.forbes.com.tr/milyarderler/borsa-istanbul-daki-sert-dusus-turk-milyarderlerin-servetini-eritti",
+      "body_original": "Eylül ayında patlak veren yatırım fonu krizinin hisse piyasalarında yarattığı satış dalgası, Türkiye’nin en zengin isimlerinin servetinde milyarlarca dolarlık kayba yol açtı. Aydın Doğan ve Faruk Eczacıbaşı milyarderler listesinin dışına çıktı.",
+      "matched_terms": [
+        "borsa"
+      ],
+      "summary_status": "ok"
+    },
+    {
+      "id": "b2a22a448ebd",
+      "title_original": "Para Politikası Kurulu Toplantı Özeti (2026-47)",
+      "title_zh": "土耳其央行货币政策委员会会议纪要（2026-47）",
+      "summary_zh": "该条目为土耳其央行货币政策委员会会议纪要，订阅源未提供正文，仅能确认其为 10 月会议的纪要文件。",
+      "category": "macro",
+      "category_label": "宏观经济",
+      "source_id": "cbrt",
+      "source_name": "CBRT 土耳其央行",
+      "published": "2026-10-30",
+      "link": "http://www.tcmb.gov.tr/wps/wcm/connect/tr/tcmb+tr/main+menu/duyurular/basin/2026/duy2026-47",
+      "body_original": "",
+      "matched_terms": [
+        "para politikasi"
+      ],
+      "summary_status": "limited"
+    }
+  ]
+}

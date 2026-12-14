@@ -1,0 +1,20 @@
+[A] 服务在线时总览： {
+  "cards": 4,
+  "text": "Turkey Fund Monitor 土耳其重点基金监测 | 2026.12.02 | RAA | 数据日期 2026.12.01 | Rota | LAST PRICE (TL) · 最新单位净值 | 36,712839 | Turkish Lira | Fund Total Value (TL) | 1.221.474.027,62 | Daily Return | +0,0900% | Monthly Return | +1,4300% | YTD Return | +24,5000% | Last 1 Year Return | +28,1900% | VIEW FUND D"
+}
+
+  >>> 现在请停止 Flask 服务，脚本将等待后端不可用 ...
+  后端已停止（/api/health 连接失败）
+
+[B] 服务停止后再进入详情页： {
+  "title": "后端未连接 | Turkey Fund Monitor",
+  "connError": true,
+  "errorTitle": "无法连接 Python 后端，页面未显示任何基金数据",
+  "errorBody": "本系统没有离线数据快照。所有净值、收益率与历史净值必须由本地服务从 SQLite 数据库实时读取。 | 请在项目目录执行 python run.py（或双击「启动基金监控系统.command」），然后访问 http://127.0.0.1:8000/。",
+  "fundCardsRemaining": 0,
+  "navSvg": false,
+  "embeddedData": false,
+  "numbersFound": []
+}
+
+[C] 结论：PASS — 后端关闭后页面显示明确错误，未使用任何离线快照 / 缓存 / 预置基金数据

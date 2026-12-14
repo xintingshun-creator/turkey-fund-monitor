@@ -1,0 +1,45 @@
+/* Quiet botanical leaf cursor — one leaf for the whole site.
+   The same SVG leaf is used on the landing page, the fund universe, every
+   fund detail page, the admin page and the news test page. Only real mouse
+   pointers get it; touch devices keep their native behaviour.
+
+   Hotspot (9 28) sits at the leaf stem so clicks feel precise.
+   The artwork is 30×32 with a ~26px leaf body — large enough to read on a
+   light paper background, still small enough to stay out of the way. */
+
+@media (hover:hover) and (pointer:fine){
+  html, body{
+    cursor:url('/static/img/leaf-cursor.svg?v=6') 8 29, auto;
+  }
+  /* Everything clickable: same leaf, slightly deeper green. */
+  a, button, select, summary, label,
+  [role="button"], [tabindex]:not([tabindex="-1"]),
+  .tree-hit, .fund-card, .fund-card *,
+  .as-item, .at-tab, .period-btn, .lock-badge,
+  .clip-toggle, .clip-toggle *,
+  .bg-leaf--egg, .ft-plant, .ft-plant *,
+  .code-picker-trigger, .code-option,
+  .back-overview{
+    cursor:url('/static/img/leaf-cursor-hover.svg?v=6') 8 29, pointer;
+  }
+  html:active, body:active,
+  a:active, button:active, select:active,
+  [role="button"]:active, .tree-hit:active,
+  .fund-card:active, .period-btn:active, .at-tab:active,
+  .clip-toggle:active, .bg-leaf--egg:active{
+    cursor:url('/static/img/leaf-cursor-active.svg?v=6') 8 29, pointer;
+  }
+  /* Text fields keep the normal caret — never the leaf. */
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea, [contenteditable="true"]{ cursor:text; }
+  /* Disabled controls read as plain paper. */
+  button:disabled, .btn:disabled{ cursor:default; }
+}
+
+@media (hover:none),(pointer:coarse){
+  html, body, a, button, select, summary, label,
+  [role="button"], .tree-hit, .fund-card,
+  .as-item, .at-tab, .period-btn, .lock-badge,
+  .clip-toggle, .bg-leaf--egg{ cursor:auto; }
+  input, textarea, [contenteditable="true"]{ cursor:text; }
+}

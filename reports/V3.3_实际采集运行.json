@@ -1,0 +1,128 @@
+{
+  "run_id": "91af6b4c-a340-4844-8947-fc3da36b4320",
+  "status": "unchanged",
+  "funds_ok": 3,
+  "funds_failed": 0,
+  "funds_not_published": 1,
+  "funds_unchanged": 3,
+  "funds_written": 0,
+  "database_written": false,
+  "message": "0 只写入新数据；3 只采集成功但官方数据未变化；1 只官方尚未发布新数据；0 只采集失败。未取得新数据的基金保留上一次成功数据及其真实数据日期；本次无真实数据库写入，系统更新时间保持不变。",
+  "results": [
+    {
+      "code": "RAA",
+      "ok": true,
+      "status": "unchanged",
+      "reason": "本次采集成功，但官网数据未变化；未重复写入旧数据，未推进更新时间",
+      "data_date": "2026-12-01",
+      "source": "Rota Portfoy",
+      "sources": [
+        "https://www.rotaportfoy.com.tr/api/Fon/GetFundDataByDatePeriod",
+        "https://www.rotaportfoy.com.tr/en/fund-world/real-estate-investment-funds/raa/"
+      ],
+      "new_snapshot": false,
+      "db_written": false,
+      "nav_added": 0,
+      "qc_flags": [],
+      "carried_fields": [
+        "shares",
+        "investors",
+        "market_share",
+        "category_degree"
+      ],
+      "notes": [
+        "收益率按 Rota 官网原始标签：Daily / Monthly / YTD / Yearly Return",
+        "官网标注 Trading is closed on Tefas，TEFAS 不作为已确认来源",
+        "官网历史净值接口 period=5 返回 251 个真实净值日"
+      ],
+      "error": ""
+    },
+    {
+      "code": "NGC",
+      "ok": true,
+      "status": "unchanged",
+      "reason": "本次采集成功，但官网数据未变化；未重复写入旧数据，未推进更新时间",
+      "data_date": "2026-12-01",
+      "source": "Anatolia Portfoy",
+      "sources": [
+        "https://anatoliaportfoy.com.tr/tr/fon/api/prices?code=NGC&start=2026-01-13&end=2026-12-02",
+        "https://anatoliaportfoy.com.tr/tr/fon/mg-harbour-gayrimenkul-yatirim-fonu"
+      ],
+      "new_snapshot": false,
+      "db_written": false,
+      "nav_added": 0,
+      "qc_flags": [],
+      "carried_fields": [
+        "category_degree"
+      ],
+      "notes": [
+        "收益周期来自官网 Periods 数组：P1D/P1W/P1M/P3M/P6M/XYTD/P1Y",
+        "YTD 与 1 年收益官网为 null，页面显示 —，不用其他口径替代",
+        "官网图表接口 /tr/fon/api/prices 返回 222 个真实历史净值点（页面内嵌 window.priceHistory 只有 22 个）"
+      ],
+      "error": ""
+    },
+    {
+      "code": "BRE",
+      "ok": true,
+      "status": "unchanged",
+      "reason": "本次采集成功，但官网数据未变化；未重复写入旧数据，未推进更新时间",
+      "data_date": "2026-12-01",
+      "source": "Atlas Portfoy",
+      "sources": [
+        "https://www.atlasportfoy.com/fon-detay-data/?kod=BRE",
+        "https://www.atlasportfoy.com/fondetay/bre-birinci-gayrimenkul-yatirim-fonu"
+      ],
+      "new_snapshot": false,
+      "db_written": false,
+      "nav_added": 0,
+      "qc_flags": [],
+      "carried_fields": [
+        "shares",
+        "total_value",
+        "investors",
+        "market_share",
+        "category_degree"
+      ],
+      "notes": [
+        "官网标签 Son 1 Ay / Son 3 Ay / Son 6 Ay / Son 1 Yıl Getirisi，不与 TEFAS 的 Last 1 Month Return 混用",
+        "官网标注 TEFAS İşlem Durumu: İşlem Görmüyor",
+        "官网 fiyat[] 共 598 行；前 165 行（2024-08-16 至 2025-04-03）为不同口径（1000→0.76，非单位净值），已排除；保留与 Son Fiyat 一致的连续单位净值段 433 点（2025-04-04 起），未插值、未平滑"
+      ],
+      "error": ""
+    },
+    {
+      "code": "SSR",
+      "ok": false,
+      "status": "not_published",
+      "reason": "官网已访问，但尚未发布可核实的新估值日期；未写入任何业务数据，保留上一次成功数据",
+      "data_date": null,
+      "source": "Astra Portföy / QInvest",
+      "sources": [
+        "https://www.qinvestportfoy.com/kurucusu-oldugumuz-fonlar/"
+      ],
+      "new_snapshot": false,
+      "db_written": false,
+      "nav_added": 0,
+      "qc_flags": [],
+      "carried_fields": [
+        "last_price",
+        "shares",
+        "total_value",
+        "investors",
+        "market_share",
+        "category_degree"
+      ],
+      "notes": [
+        "官网已更名 QInvest Portföy；设立基金与管理的基金清单均无 SSR",
+        "四项收益无可靠来源，页面显示 —",
+        "官网清单中检索到 SSR/STAG：否",
+        "官网无基金详情页、无历史净值接口，NAV Trend 显示明确空状态"
+      ],
+      "error": ""
+    }
+  ],
+  "started_at": "2026-12-02T03:12:12+00:00",
+  "finished_at": "2026-12-02T03:12:30+00:00",
+  "trigger": "cli"
+}
