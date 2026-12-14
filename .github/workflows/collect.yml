@@ -56,7 +56,13 @@ jobs:
         run: |
           set -o pipefail
           python scripts/collect_cycle.py 2>&1 | tee collect-report.txt
-          exit "${PIPESTATUS[0]}"
+          rc="${PIPESTATUS[0]}"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::collection cycle exited $rc"
+            echo "----- collection report (for diagnosis) -----"
+            cat collect-report.txt
+          fi
+          exit "$rc"
 
       - name: Verify the committed database is real and deploy-readable
         run: |
@@ -102,7 +108,10 @@ jobs:
             echo "No new official data; database unchanged -> no redeploy needed."
           else
             git add data/monitor.db
-            git commit -m "chore(data): refresh funds/fx/news [skip ci]"
+            # NOTE: no [skip ci] here. Vercel's Git integration redeploys on
+            # push, so the commit MUST trigger a deployment — that is the whole
+            # point of committing the refreshed database.
+            git commit -m "chore(data): refresh funds/fx/news"
             git push
             echo "Database committed and pushed -> Vercel will redeploy with fresh real data."
           fi

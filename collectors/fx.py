@@ -49,9 +49,19 @@ def _fetch_day(d: date, use_cache: bool = True) -> str | None:
         return None                       # 404 = no bulletin that day
     if "Tarih_Date" not in raw:
         return None
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(raw, encoding="utf-8")
+    _write_cache(path, raw)
     return raw
+
+
+def _write_cache(path, raw: str) -> None:
+    """Best-effort local cache. The cache is a local speed-up only — on a
+    read-only / ephemeral runner (GitHub Actions, Vercel) the directory may be
+    missing or unwritable, and that must never break a real collection."""
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(raw, encoding="utf-8")
+    except OSError as exc:
+        log_line(f"fx: cache write skipped ({type(exc).__name__}: {exc})")
 
 
 def _parse(raw: str) -> dict | None:
@@ -166,8 +176,8 @@ def update(days_back: int = 120, max_requests: int = 130) -> dict:
         parsed = _parse(today_raw)
         if parsed and parsed["rate_date"] not in {r["rate_date"] for r in rows}:
             rows.append(parsed)
-            _cache_path(date.fromisoformat(parsed["rate_date"])).write_text(
-                today_raw, encoding="utf-8")
+            _write_cache(_cache_path(date.fromisoformat(parsed["rate_date"])),
+                         today_raw)
 
     inserted = _store(rows)
 

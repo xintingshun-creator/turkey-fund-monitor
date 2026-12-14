@@ -118,6 +118,17 @@ def main() -> int:
             "funds_written": fund_result.get("funds_written"),
             "database_written": fund_result.get("database_written"),
             "message": fund_result.get("message"),
+            # Per-fund detail so a cloud-only failure is diagnosable from the
+            # Actions log alone (never shown to readers; log/DB only).
+            "details": [
+                {
+                    "code": e.get("code"),
+                    "status": e.get("status"),
+                    "error": (e.get("error") or "")[:300],
+                    "reason": (e.get("reason") or "")[:200],
+                }
+                for e in (fund_result.get("results") or [])
+            ],
         },
         "news": {
             "state": news_result.get("state"),
