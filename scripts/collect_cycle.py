@@ -117,6 +117,7 @@ def main() -> int:
             "funds_failed": fund_result.get("funds_failed"),
             "funds_written": fund_result.get("funds_written"),
             "database_written": fund_result.get("database_written"),
+            "source_unavailable": bool(fund_result.get("source_unavailable")),
             "message": fund_result.get("message"),
             # Per-fund detail so a cloud-only failure is diagnosable from the
             # Actions log alone (never shown to readers; log/DB only).
@@ -151,11 +152,19 @@ def main() -> int:
     funds_ok_n = fund_result.get("funds_ok") or 0
     fund_status = fund_result.get("status") or fund_result.get("state") or ""
     fund_ok = funds_ok_n > 0 and fund_status != "failed"
+    # A source outage is NOT a code failure. When TEFAS is unreachable for the
+    # whole cycle nothing was written, the committed database is still valid and
+    # the site keeps serving the last good data — so the pipeline reports a
+    # warning instead of a red run. Any other kind of failure still fails hard.
+    source_down = bool(fund_result.get("source_unavailable"))
+    if source_down:
+        print("::warning::TEFAS 本次不可达（超时/断连），9 只基金均未采集成功；"
+              "未写入任何数据，网站继续使用上一次成功数据。")
     # News "partial" means the RSS collection succeeded and only some
     # translation calls failed — good rows are kept, never faked. "failed"
     # (exception) is the only unhealthy news state.
     news_ok = news_result.get("state") in ("ok", "partial")
-    ok = fund_ok and news_ok
+    ok = (fund_ok or source_down) and news_ok
     return 0 if ok else 3
 
 

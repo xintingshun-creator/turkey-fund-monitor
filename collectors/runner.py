@@ -56,6 +56,21 @@ SNAPSHOT_FIELDS = (
     "yearly_return",
 )
 
+# Signatures of "the source itself is unreachable", as opposed to "our parser
+# or our logic broke". Only these may be reported as a source outage; a code
+# error must never be excused as one.
+SOURCE_ERROR_SIGNS = (
+    "timed out", "timeout", "remote end closed", "connection reset",
+    "connection refused", "connection aborted", "urlopen error",
+    "temporary failure in name resolution", "name or service not known",
+    "network is unreachable", "ssl", "502", "503", "504",
+)
+
+
+def _is_source_error(text: str) -> bool:
+    t = (text or "").lower()
+    return any(s in t for s in SOURCE_ERROR_SIGNS)
+
 
 def _carry_meta(prev_row, key, existing=None):
     """Provenance for a value reused from the previous snapshot.
@@ -214,8 +229,17 @@ def run_update(trigger: str = "manual") -> dict:
     log_line(f"update start trigger={trigger} funds={len(funds)}", run_id)
     results = []
     counts = {"updated": 0, "unchanged": 0, "not_published": 0, "failed": 0}
+    # Circuit breaker: when TEFAS is unreachable (timeout / dropped socket) the
+    # remaining funds cannot succeed either, and nine full retry ladders turn a
+    # 30-second outage into an 8-minute job. Three consecutive source-level
+    # failures stop the run; every remaining fund is still REPORTED as failed
+    # (nothing is silently skipped) and nothing is written.
+    consecutive_down = 0
+    DOWN_LIMIT = 3
 
     for idx, fund in enumerate(funds):
+        if consecutive_down >= DOWN_LIMIT:
+            break
         # TEFAS drops connections when the nine funds are hit back to back
         # ("Remote end closed connection without response"). A short, fixed
         # gap between funds keeps the whole run well inside the source's
@@ -343,6 +367,7 @@ def run_update(trigger: str = "manual") -> dict:
                                            "未重复写入旧数据，未推进更新时间")
 
                 entry["ok"] = entry["status"] in ("updated", "unchanged")
+                consecutive_down = 0        # the source answered this fund
                 counts[entry["status"]] += 1
                 _record_status(
                     con, fund["id"], run_id=run_id, stamp=stamp,
@@ -361,6 +386,10 @@ def run_update(trigger: str = "manual") -> dict:
             entry["error"] = f"{type(exc).__name__}: {exc}"
             entry["reason"] = ("官网采集失败，未写入任何业务数据，保留上一次成功数据；"
                                f"失败原因：{entry['error']}")
+            if _is_source_error(entry["error"]):
+                consecutive_down += 1
+            else:
+                consecutive_down = 0        # a parse bug must not trip the breaker
             entry["source"] = result.source if result else C.MANAGER_URLS.get(code, {}).get("manager", "")
             entry["sources"] = (entry["sources"] or
                                 [C.MANAGER_URLS.get(code, {}).get("fund_url", "")])
@@ -380,6 +409,23 @@ def run_update(trigger: str = "manual") -> dict:
             log_line(f"{code}: FAILED {entry['error']}", run_id)
         results.append(entry)
 
+    # Funds the breaker never reached are still reported, so the run summary
+    # always accounts for all nine. They are NOT marked "unchanged": no read
+    # happened, so the honest status is failed with an explicit reason.
+    if len(results) < len(funds):
+        for fund in funds[len(results):]:
+            results.append({
+                "code": fund["code"], "ok": False, "status": "failed",
+                "reason": ("数据源连续不可用（超时/断连），本轮提前结束，未再尝试采集；"
+                           "保留上一次成功数据，未写入任何内容"),
+                "data_date": None, "source": "", "sources": [],
+                "new_snapshot": False, "db_written": False, "nav_added": 0,
+                "qc_flags": [], "carried_fields": [], "notes": [],
+                "error": "source_unavailable",
+            })
+            counts["failed"] += 1
+            log_line(f"{fund['code']}: SKIPPED (source unavailable)", run_id)
+
     # V3.4: CBRT USD/TRY runs in the same schedule but is fully isolated —
     # a central-bank outage never changes any fund's status.
     fx_result = None
@@ -395,6 +441,14 @@ def run_update(trigger: str = "manual") -> dict:
     ok = counts["updated"] + counts["unchanged"]
     failed = counts["failed"]
     not_published = counts["not_published"]
+    # True when nothing could be read because the source itself was down. The
+    # caller uses this to warn instead of failing the pipeline: the committed
+    # database is still valid and the site keeps serving the last good data.
+    source_unavailable = bool(
+        ok == 0 and failed > 0 and
+        all((r.get("error") == "source_unavailable") or _is_source_error(r.get("error") or "")
+            for r in results)
+    )
 
     if failed and ok == 0 and written == 0:
         status = "failed"
@@ -442,6 +496,7 @@ def run_update(trigger: str = "manual") -> dict:
         "run_id": run_id, "status": status, "funds_ok": ok, "funds_failed": failed,
         "funds_not_published": not_published, "funds_unchanged": counts["unchanged"],
         "funds_written": written, "database_written": written > 0,
+        "source_unavailable": source_unavailable,
         "message": message, "results": results, "fx": fx_result,
         "started_at": started, "finished_at": finished, "trigger": trigger,
     }
