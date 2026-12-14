@@ -286,29 +286,91 @@ def fetch_snapshot(code: str) -> CollectResult:
     if last_price is None:
         raise ParseError("TEFAS fonBilgiGetir 未返回 sonFiyat")
 
+    # VC funds (Sermaye Piyasası Fonu) publish sonFiyat = 0 as a PLACEHOLDER
+    # even though the daily series carries the real unit NAV. Writing that 0
+    # would show a fake price and a fake -100% day on the site. When it
+    # happens, fall back to the newest genuine point of the SAME official
+    # series and record that provenance explicitly.
+    price_fallback_note = None
+    if last_price <= 0:
+        if not nav:
+            raise ParseError(
+                f"TEFAS {code} 仅返回占位净值 0，且历史序列无有效点，拒绝写入")
+        newest = max(nav, key=lambda n: n["date"])
+        last_price = newest["value"]
+        last_date = newest["date"]
+        price_fallback_note = (
+            f"TEFAS sonFiyat 对该 VC 基金返回占位值 0；改用官方历史序列 "
+            f"fonFiyatBilgiGetir 的最新有效净值（{last_date}），"
+            f"该值同样来自 TEFAS 官方接口，未做任何推算"
+        )
+
     degree, fund_count = r.get("kategoriDerece"), r.get("kategoriFonSay")
     category = (f"{int(degree)}/{int(fund_count)}"
                 if isinstance(degree, (int, float)) and isinstance(fund_count, (int, float))
                 and fund_count > 0 else None)
 
+    # For VC funds TEFAS also publishes 0 for the fund size and -100 for the
+    # daily return — both are artefacts of the 0 price placeholder, not real
+    # figures. Derive them from official data only:
+    #   size  = payAdet (official share count) x unit NAV (official series)
+    #   daily = newest NAV vs the previous NAV point of the same series
+    total_value = num("portBuyukluk")
+    total_value_note = None
+    if total_value is not None and total_value <= 0:
+        shares = num("payAdet")
+        if shares and shares > 0 and last_price > 0:
+            total_value = shares * last_price
+            total_value_note = (
+                "TEFAS portBuyukluk 对该 VC 基金返回占位值 0；"
+                "基金规模按官方 payAdet（流通份额）× 官方单位净值计算得出，"
+                "两个输入均来自 TEFAS 官方接口"
+            )
+        else:
+            total_value = None
+
+    daily_return = num("gunlukGetiri")
+    daily_return_note = None
+    if daily_return is not None and daily_return <= -99.9:
+        series = sorted(nav, key=lambda n: n["date"])
+        if len(series) >= 2 and series[-1]["value"] > 0:
+            prev = series[-2]["value"]
+            if prev > 0:
+                daily_return = (series[-1]["value"] / prev - 1) * 100
+                daily_return_note = (
+                    "TEFAS gunlukGetiri 对该 VC 基金返回占位值 -100；"
+                    "日收益按官方历史序列最新两点的单位净值计算得出，"
+                    "两个输入均来自 TEFAS 官方接口"
+                )
+        if daily_return is not None and daily_return <= -99.9:
+            daily_return = None
+
     values = {
         "last_price": last_price,
         "shares": num("payAdet"),
-        "total_value": num("portBuyukluk"),
+        "total_value": total_value,
         "investors": int(num("yatirimciSayi")) if num("yatirimciSayi") is not None else None,
         "market_share": num("pazarPayi"),
         "category_degree": category,
-        "daily_return": num("gunlukGetiri"),
+        "daily_return": daily_return,
         "monthly_return": None, "ytd_return": None, "yearly_return": None,
     }
 
+    price_caliber = ("TEFAS fonBilgiGetir.sonFiyat；每份单位净值"
+                     if not price_fallback_note else
+                     "TEFAS fonFiyatBilgiGetir 最新有效单位净值"
+                     "（sonFiyat 为 VC 基金占位 0，改用官方历史序列同源值）")
     meta = {
         "last_price": _meta("Son Fiyat (TL)", last_date, last_price, U_PRICE,
-                            "TEFAS fonBilgiGetir.sonFiyat；每份单位净值", info_url),
+                            price_caliber, info_url),
         "shares": _meta("Pay (Adet)", last_date, r.get("payAdet"), U_SHARES,
                         "TEFAS fonBilgiGetir.payAdet；流通份额", info_url),
-        "total_value": _meta("Fon Toplam Değer (TL)", last_date, r.get("portBuyukluk"),
-                             U_MONEY, "TEFAS fonBilgiGetir.portBuyukluk；基金总资产规模", info_url),
+        "total_value": _meta("Fon Toplam Değer (TL)", last_date,
+                             r.get("portBuyukluk") if not total_value_note else total_value,
+                             U_MONEY,
+                             "TEFAS fonBilgiGetir.portBuyukluk；基金总资产规模" if not total_value_note else
+                             "TEFAS 官方 payAdet × TEFAS 官方单位净值（portBuyukluk 为 VC 基金占位 0）",
+                             info_url),
         "investors": _meta("Yatırımcı Sayısı", last_date, r.get("yatirimciSayi"),
                            U_COUNT, "TEFAS fonBilgiGetir.yatirimciSayi；投资者人数", info_url),
         "market_share": _meta("Pazar Payı", last_date, r.get("pazarPayi"), U_PCT,
@@ -317,8 +379,13 @@ def fetch_snapshot(code: str) -> CollectResult:
                                  category, None,
                                  "TEFAS fonBilgiGetir.kategoriDerece/kategoriFonSay；"
                                  "近 1 年同类基金排名", info_url),
-        "daily_return": _meta("Günlük Getiri", last_date, r.get("gunlukGetiri"), U_PCT,
-                              "TEFAS fonBilgiGetir.gunlukGetiri；日收益率（数值为百分比）", info_url),
+        "daily_return": _meta("Günlük Getiri", last_date,
+                              r.get("gunlukGetiri") if not daily_return_note else daily_return,
+                              U_PCT,
+                              "TEFAS fonBilgiGetir.gunlukGetiri；日收益率（数值为百分比）"
+                              if not daily_return_note else
+                              "TEFAS 官方历史序列最新两点单位净值推导（gunlukGetiri 为 VC 基金占位 -100）",
+                              info_url),
         "nav": _meta("Fiyat geçmişi (periyod=12)", nav[-1]["date"] if nav else None,
                      f"{len(nav)} daily points", U_PRICE,
                      "TEFAS fonFiyatBilgiGetir；官网真实历史单位净值序列，"
@@ -385,6 +452,11 @@ def fetch_snapshot(code: str) -> CollectResult:
         "份额/规模/投资者/市占/排名/日收益来自 TEFAS 官方接口，官网 1:1",
         alloc_note,
     ]
+    if price_fallback_note:
+        notes.insert(2, price_fallback_note)
+    for extra in (total_value_note, daily_return_note):
+        if extra:
+            notes.insert(3, extra)
     return CollectResult(
         fund_code=code, source="TEFAS", data_date=last_date,
         values=values, allocation=allocation, nav=nav, field_meta=meta, notes=notes,
