@@ -254,10 +254,20 @@ def fetch_snapshot(code: str) -> CollectResult:
     r = rows[0]
 
     # --- genuine NAV history (period=12 rolling ~1 year) -------------------
-    nav_rows = _rows(
-        _post("fonFiyatBilgiGetir", {"fonKodu": code, "dil": "TR", "periyod": 12}),
-        "fonFiyatBilgiGetir",
-    )
+    # fonBilgiGetir carries no valuation date, so this series is also what
+    # dates the snapshot. When TEFAS drops the connection here we have no
+    # honest date to attach to the numbers, so the fund is reported failed and
+    # NOTHING is written — the last good snapshot stays untouched. The message
+    # names the endpoint so a cloud-only failure is diagnosable from the log.
+    try:
+        nav_rows = _rows(
+            _post("fonFiyatBilgiGetir", {"fonKodu": code, "dil": "TR", "periyod": 12}),
+            "fonFiyatBilgiGetir",
+        )
+    except CollectError as exc:
+        raise CollectError(
+            f"历史净值序列（fonFiyatBilgiGetir）不可用，无法核实估值日期，"
+            f"本次不写入并保留上一次成功数据：{exc}") from exc
     nav, last_date = [], None
     zero_points = 0
     for it in nav_rows:

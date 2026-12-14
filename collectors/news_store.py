@@ -223,15 +223,30 @@ def run_news_collection() -> dict:
         today = datetime.now(ISTANBUL).date().isoformat()
         con.execute("UPDATE news_items SET brief_date=NULL WHERE brief_date=?", (today,))
         candidates = con.execute("""
-            SELECT id, published, importance FROM news_items
+            SELECT id, published, importance, title_zh, title_original,
+                   source_name
+            FROM news_items
             WHERE title_zh <> ''
               AND (published IS NULL OR published >= date(?, '-7 day'))
             ORDER BY importance DESC,
                      CASE WHEN published IS NULL THEN 1 ELSE 0 END,
                      published DESC
-            LIMIT 4
+            LIMIT 40
         """, (today,)).fetchall()
-        brief_ids = [r["id"] for r in candidates]
+        # Pick four DISTINCT stories: the same item often arrives twice from
+        # one source with a re-written headline, and a brief with two copies
+        # of one story is worse than a brief with a slightly less important
+        # fourth item.
+        picked, seen = [], []
+        for r in candidates:
+            k = _title_key(r["title_zh"], r["title_original"])
+            if _is_dupe(k, r["source_name"], r["published"], seen):
+                continue
+            seen.append((k, r["source_name"], r["published"]))
+            picked.append(r)
+            if len(picked) == 4:
+                break
+        brief_ids = [r["id"] for r in picked]
         for iid in brief_ids:
             con.execute("UPDATE news_items SET brief_date=? WHERE id=?", (today, iid))
 
@@ -257,6 +272,41 @@ def run_news_collection() -> dict:
     }
 
 
+def _title_key(zh: str | None, original: str | None) -> str:
+    """Normalised title used to spot the same story published twice.
+
+    Wire services re-publish the same item with a longer/shorter headline, so
+    an exact match is not enough — compare a normalised prefix instead.
+    """
+    t = (zh or original or "").strip().lower()
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", t)
+
+
+def _same_story(a: str, b: str, n: int = 14) -> bool:
+    if not a or not b:
+        return False
+    k = min(len(a), len(b), n)
+    return k >= 10 and a[:k] == b[:k]
+
+
+def _is_dupe(key: str, source: str | None, date: str | None,
+             seen: list) -> bool:
+    """True when this item repeats a story already in the brief.
+
+    Two rules: a long shared title prefix (re-published wire copy), or the
+    same outlet on the same day opening with the same words — which is how a
+    single speech gets filed twice under two slightly different headlines.
+    """
+    for k, s, d in seen:
+        if _same_story(key, k):
+            return True
+        if source and date and s == source and d == date:
+            n = min(len(key), len(k), 9)
+            if n >= 9 and key[:n] == k[:n]:
+                return True
+    return False
+
+
 def load_brief(limit: int = 4) -> dict:
     """Read the persisted daily brief. Returns source dates + freshness."""
     ensure_news_table()
@@ -266,14 +316,27 @@ def load_brief(limit: int = 4) -> dict:
                    published AS date, link, category_label AS category,
                    importance, fetched_at, brief_date
             FROM news_items
-            WHERE brief_date IS NOT NULL
-            ORDER BY importance DESC, published DESC
+            WHERE title_zh <> ''
+              AND (published IS NULL OR published >= date('now', '-7 day'))
+            ORDER BY CASE WHEN brief_date IS NULL THEN 1 ELSE 0 END,
+                     importance DESC, published DESC
             LIMIT ?
-        """, (limit,)).fetchall()
+        """, (max(limit * 6, 24),)).fetchall()
         last = con.execute(
             "SELECT finished_at, state, fetched_total, error FROM news_runs "
             "ORDER BY id DESC LIMIT 1").fetchone()
-    items = [dict(r) for r in rows]
+    # Defensive de-duplication at read time: a brief stored before the
+    # selection filter existed must not show the same story twice.
+    items, seen = [], []
+    for r in rows:
+        d = dict(r)
+        k = _title_key(d.get("title"), d.get("title_original"))
+        if _is_dupe(k, d.get("source"), d.get("date"), seen):
+            continue
+        seen.append((k, d.get("source"), d.get("date")))
+        items.append(d)
+        if len(items) >= limit:
+            break
     return {
         "available": bool(items),
         "items": items,
