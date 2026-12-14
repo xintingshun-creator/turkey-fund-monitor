@@ -37,6 +37,7 @@ Failure / non-disclosure rules
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -82,18 +83,31 @@ def _carry_meta(prev_row, key, existing=None):
     }
 
 
+# Size fields where an exact 0 is never a real disclosure — TEFAS emits 0 for
+# VC funds that do not publish AUM / share count. Such a 0 must be treated as
+# "not disclosed" (rendered as —), never carried forward as if it were data.
+ZERO_MEANS_MISSING = ("total_value", "shares")
+
+
+def _clean(key, value):
+    """Reject placeholder zeros for size fields."""
+    if key in ZERO_MEANS_MISSING and isinstance(value, (int, float)) and value <= 0:
+        return None
+    return value
+
+
 def _merge_values(result, prev_row, existing_meta=None):
     """Fresh official values win; non-disclosed info fields keep the old value
     with explicit carried-forward provenance; return fields stay NULL."""
     prev = dict(prev_row) if prev_row else None
     values, carried = {}, []
     for key in SNAPSHOT_FIELDS:
-        fresh = result.values.get(key)
+        fresh = _clean(key, result.values.get(key))
         if fresh is not None:
             values[key] = fresh
         elif key in RETURN_FIELDS:
             values[key] = None           # no reliable disclosure -> —
-        elif prev and prev.get(key) is not None:
+        elif prev and _clean(key, prev.get(key)) is not None:
             values[key] = prev[key]
             carried.append(key)
         else:
@@ -201,7 +215,14 @@ def run_update(trigger: str = "manual") -> dict:
     results = []
     counts = {"updated": 0, "unchanged": 0, "not_published": 0, "failed": 0}
 
-    for fund in funds:
+    for idx, fund in enumerate(funds):
+        # TEFAS drops connections when the nine funds are hit back to back
+        # ("Remote end closed connection without response"). A short, fixed
+        # gap between funds keeps the whole run well inside the source's
+        # tolerance; it costs ~10s and removes a whole class of false
+        # failures. No retry is invented here — failures still surface.
+        if idx:
+            time.sleep(2.0)
         code = fund["code"]
         entry = {
             "code": code, "ok": False, "status": "", "reason": "",

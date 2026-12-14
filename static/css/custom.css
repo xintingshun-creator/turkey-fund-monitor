@@ -1629,16 +1629,16 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
 }
 .info-panels.open{pointer-events:auto;visibility:visible;opacity:1;}
 .info-panel-backdrop{
-  position:absolute;inset:0;background:rgba(244,239,226,.34);
-  backdrop-filter:blur(.5px);-webkit-backdrop-filter:blur(.5px);
+  position:absolute;inset:0;background:rgba(246,242,231,.10);
 }
-/* The grid dims but never moves, resizes or reflows — nothing is "covered"
-   in the sense of a half-hidden card; the whole surface simply recedes. */
+/* The grid recedes very slightly but stays fully legible: the panel reads as
+   a sheet of paper laid on top of the desk, not as a modal that hides the
+   page. Nothing moves, resizes or reflows. */
 .fund-home.info-open .fund-grid-home{
-  opacity:.24;filter:blur(1px);pointer-events:none;
-  transition:opacity .28s ease,filter .28s ease;
+  opacity:.62;pointer-events:none;
+  transition:opacity .28s ease;
 }
-.fund-grid-home{transition:opacity .28s ease,filter .28s ease;}
+.fund-grid-home{transition:opacity .28s ease;}
 
 /* ---- 13.3 the light panel: same paper as the page, thin rule, soft lift -- */
 .info-panel{
@@ -1752,142 +1752,4 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
 @media (max-width:620px){
   .info-panel{top:58px;right:16px;padding:20px 20px 18px;}
   .info-entry{font-size:11.5px;}
-}
-
-/* ==========================================================================
-   14. V3 — two-column surface: 3×3 grid on the left, permanent market rail
-   on the right. The rail owns its own space from first paint, so opening or
-   reading FX / brief can never cover, dim or resize a fund card. Loaded last
-   so it overrides every legacy overlay (.info-panels / .fh-head / .sticky).
-   No collection-state text is rendered anywhere in this layout.
-   ========================================================================== */
-
-/* ---- 14.1 the two-column shell ------------------------------------------ */
-@media (min-width:1101px){
-  .fund-home .fund-layout{
-    flex:1 1 auto;min-width:0;min-height:0;width:100%;
-    display:grid;
-    grid-template-columns:minmax(0,1fr) clamp(272px,22vw,340px);
-    gap:clamp(14px,1.4vw,22px);
-    padding:clamp(6px,1vh,14px) 0 clamp(4px,.7vh,10px);
-    box-sizing:border-box;
-  }
-  .fund-home .fund-grid-wrap{min-width:0;min-height:0;display:flex;}
-  .fund-home .fund-grid.fund-grid-home{
-    height:100%;min-height:0;
-    grid-template-rows:repeat(3,minmax(0,1fr));
-    gap:clamp(8px,.95vh,13px);
-  }
-  .fund-home .market-side{
-    min-width:0;min-height:0;
-    display:flex;flex-direction:column;
-    gap:clamp(11px,1.5vh,18px);
-  }
-  /* Shrink the nine sheets a touch: tighter padding + type so the grid
-     reads as a calm, complete 3×3 panel beside the market rail. */
-  .fund-home .fund-card.fc-compact{
-    padding:clamp(9px,1.15vh,14px) clamp(11px,1vw,16px);
-  }
-  .fund-home .fc-code{font-size:clamp(19px,1.5vw,24px);}
-  .fund-home .fc-navv{font-size:clamp(16px,1.3vw,20px);}
-  .fund-home .fc-v{font-size:clamp(12px,.95vw,15px);}
-  .fund-home .fc-navrow{margin-top:clamp(6px,.9vh,11px);}
-  .fund-home .fc-data{margin-top:clamp(6px,.9vh,11px);}
-}
-
-/* ---- 14.2 short desktop: still one screen, grid yields a little height --- */
-@media (min-width:1101px) and (max-height:760px){
-  .fund-home .fund-layout{padding:4px 0 2px;gap:clamp(12px,1.2vw,18px);}
-  .fund-home .fund-card.fc-compact{padding:clamp(7px,.9vh,11px) clamp(10px,.9vw,14px);}
-  .fund-home .fc-code{font-size:clamp(17px,1.35vw,21px);}
-  .fund-home .fc-navv{font-size:clamp(15px,1.15vw,18px);}
-  .fund-home .fc-v{font-size:clamp(11px,.88vw,13px);}
-  .fund-home .fc-navrow,.fund-home .fc-data{margin-top:clamp(4px,.6vh,8px);}
-}
-
-/* ---- 14.3 the market rail panels: same paper as every other surface ----- */
-.fund-home .ms-panel{
-  box-sizing:border-box;
-  background-color:#F8F3E7;
-  background-image:url('/static/img/paper-texture-original.webp?v=1');
-  background-repeat:repeat;background-blend-mode:multiply;
-  border:1px solid #DED8C7;
-  box-shadow:0 1px 2px rgba(70,81,63,.03);
-  padding:clamp(15px,1.9vh,22px) clamp(16px,1.3vw,22px);
-}
-.fund-home .ms-fx{flex:0 0 auto;}
-.fund-home .ms-brief{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
-.fund-home .ms-panel .ov-eyebrow{font-size:9px;letter-spacing:.16em;color:#9A946F;}
-.fund-home .ms-panel .fx-title,.fund-home .ms-panel .ob-title{
-  margin:8px 0 0;font-size:17px;font-weight:600;
-  letter-spacing:.02em;color:var(--ink-strong);
-}
-.fund-home .ms-panel .fx-sub{margin-top:4px;font-size:11px;color:var(--muted);}
-.fund-home .ms-panel .fx-rate-row{display:flex;align-items:baseline;gap:8px;margin-top:clamp(12px,1.8vh,20px);flex-wrap:wrap;}
-.fund-home .ms-panel .fx-eq{font-size:13px;color:var(--muted);}
-.fund-home .ms-panel .fx-rate{font-size:clamp(30px,2.6vw,38px);font-weight:600;color:var(--ink-strong);letter-spacing:-.038em;line-height:1;}
-.fund-home .ms-panel .fx-ccy{font-size:14px;color:var(--muted);}
-.fund-home .ms-panel .fx-chg-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;font-size:12px;}
-.fund-home .ms-panel .fx-chg{font-size:14px;font-weight:600;}
-.fund-home .ms-panel .fx-chg-k{color:var(--muted);}
-.fund-home .ms-panel .fx-stats{margin-top:14px;border-top:1px solid var(--line-soft);padding-top:9px;}
-.fund-home .ms-panel .fx-stat{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:12px;}
-.fund-home .ms-panel .fs-k{color:var(--muted);}
-.fund-home .ms-panel .fs-v{font-weight:600;color:var(--ink-strong);}
-.fund-home .ms-panel .fx-meta{
-  margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft);
-  font-size:10.5px;color:var(--muted);line-height:1.5;
-}
-.fund-home .ms-panel .fx-src-link{color:var(--ink-soft);text-decoration:underline;text-underline-offset:2px;}
-
-/* brief list — headline / source / real publication date only */
-.fund-home .ms-panel .ob-list{
-  list-style:none;margin:12px 0 0;padding:0;
-  min-height:0;overflow:auto;flex:1 1 auto;
-}
-.fund-home .ms-panel .ob-item{border-bottom:1px solid var(--line-soft);padding:9px 0;}
-.fund-home .ms-panel .ob-item:first-child{padding-top:0;}
-.fund-home .ms-panel .ob-item:last-child{border-bottom:0;}
-.fund-home .ms-panel .ob-link{display:block;text-decoration:none;color:inherit;}
-.fund-home .ms-panel .ob-t{display:block;font-size:12px;line-height:1.45;color:var(--ink-strong);}
-.fund-home .ms-panel .ob-link:hover .ob-t{color:#7A8B6B;}
-.fund-home .ms-panel .ob-meta{display:flex;align-items:baseline;gap:5px;margin-top:4px;font-size:10px;color:var(--muted);}
-.fund-home .ms-panel .ob-src{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.fund-home .ms-panel .ob-dot{opacity:.6;flex:0 0 auto;}
-.fund-home .ms-panel .ob-date{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;}
-.fund-home .ms-panel .ob-item--empty{color:var(--muted);font-size:12px;line-height:1.5;}
-.fund-home .ms-panel .ob-foot{display:none;}
-
-/* ---- 14.4 short desktop: scroll instead of cropping ---------------------- */
-@media (min-width:1101px) and (max-height:700px){
-  body.page-monitor{height:auto;overflow:auto;}
-  body.page-monitor main.wrap{height:auto;min-height:100dvh;}
-  .fund-home .fund-layout{min-height:100dvh;}
-  .fund-home .fund-grid.fund-grid-home{grid-template-rows:none;height:auto;}
-  .fund-home .fund-card.fc-compact{height:auto;min-height:224px;}
-  .fund-home .ms-brief{overflow:visible;}
-}
-
-/* ---- 14.5 tablet: single column, market rail drops below the grid -------- */
-@media (max-width:1100px){
-  .fund-home .fund-layout{display:flex;flex-direction:column;gap:24px;width:100%;}
-  .fund-home .fund-grid-wrap{width:100%;}
-  .fund-home .fund-grid.fund-grid-home{height:auto;}
-  .fund-home .market-side{
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:14px;min-height:0;
-  }
-  .fund-home .ms-brief{overflow:visible;}
-  .fund-home .ms-panel .ob-list{overflow:visible;}
-}
-@media (max-width:620px){
-  .fund-home .market-side{grid-template-columns:1fr;}
-}
-
-/* ---- 14.6 phone: prevent long official link from widening the rail ------ */
-@media (max-width:620px){
-  .fund-home .market-side{grid-template-columns:minmax(0,1fr)!important;width:100%;}
-  .fund-home .ms-panel{min-width:0;width:100%;box-sizing:border-box;}
-  .fund-home .ms-panel .fx-meta,
-  .fund-home .ms-panel .fx-src-link{overflow-wrap:anywhere;word-break:break-word;}
 }

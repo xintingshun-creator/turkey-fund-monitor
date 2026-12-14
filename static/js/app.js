@@ -337,14 +337,31 @@
       '</section>';
   }
 
-  /* Layout V3 — the two market blocks are no longer a click-to-open overlay.
-     They live permanently in a dedicated right-hand rail so nothing ever
-     covers a fund card. IDs are kept identical so renderFx()/loadBrief()
-     keep working. Only reader-facing facts remain: rate + official link,
-     and headline + source + actual publication date. */
-  function marketSideHTML() {
-    return '<aside class="market-side" aria-label="市场信息">' +
-      '<section class="ms-panel ms-fx">' +
+  /* Layout V4 — DEFAULT STATE IS THE NINE CARDS ONLY.
+     The 3×3 grid fills the page; two quiet text entries sit in the top-right
+     gutter (汇率 / 市场快讯). Clicking one opens a floating paper panel over
+     the page (the grid dims but never moves or resizes); closing it returns to
+     the complete nine-card layout. Nothing permanently occupies the right
+     side, and the grid is never squeezed. */
+  function infoEntriesHTML() {
+    return '<nav class="info-entries" aria-label="市场信息">' +
+      '<button type="button" class="info-entry" data-panel="fx" aria-expanded="false">' +
+        '汇率</button>' +
+      '<span class="info-entry-sep" aria-hidden="true">·</span>' +
+      '<button type="button" class="info-entry" data-panel="brief" aria-expanded="false">' +
+        '市场快讯</button>' +
+      '</nav>';
+  }
+
+  /* Two floating paper panels, only one visible at a time. Field IDs are
+     unchanged so renderFx()/loadBrief() keep working. No collection-state
+     text is rendered here — readers see rate + official link, and headline +
+     source + real publication date only. */
+  function infoPanelsHTML() {
+    return '<div class="info-panels" id="infoPanels" aria-hidden="true">' +
+      '<div class="info-panel-backdrop" data-close></div>' +
+      '<section class="info-panel" data-panel-body="fx" role="dialog" aria-label="今日汇率">' +
+        '<button type="button" class="info-close" data-close aria-label="关闭">×</button>' +
         '<div class="ov-eyebrow">MARKET · FX</div>' +
         '<h2 class="fx-title">TODAY\'S FX</h2>' +
         '<div class="fx-sub">USD / TRY · 美元兑土耳其里拉</div>' +
@@ -356,30 +373,26 @@
         '<div class="fx-stats" id="fxStats"></div>' +
         '<div class="fx-meta" id="fxMeta">—</div>' +
       '</section>' +
-      '<section class="ms-panel ms-brief">' +
+      '<section class="info-panel" data-panel-body="brief" role="dialog" aria-label="市场快讯">' +
+        '<button type="button" class="info-close" data-close aria-label="关闭">×</button>' +
         '<div class="ov-eyebrow">MARKET NOTES</div>' +
         '<h2 class="ob-title">DAILY BRIEF</h2>' +
         '<ul class="ob-list" id="briefList">' +
           '<li class="ob-item ob-item--empty">正在读取快讯…</li></ul>' +
-        '<div class="ob-foot" id="briefFoot"></div>' +
       '</section>' +
-    '</aside>';
+    '</div>';
   }
 
   function overviewHTML(data) {
     var funds = orderedFunds(data.funds);
-    /* Two-column layout: the nine funds live in a 3x3 grid on the left and
-       the market rail (FX + brief) is a permanent sibling on the right.
-       The rail owns its own space from the very first paint, so it can never
-       cover, dim or resize a fund card. */
+    /* Default view: the nine funds ARE the page (full-width 3×3). The two
+       entries and the floating panels are siblings out of flow, so the grid
+       keeps its complete geometry at all times. */
     return '<div class="fund-home">' +
       bgLeavesHTML() +
-      '<div class="fund-layout">' +
-        '<div class="fund-grid-wrap">' +
-          '<div class="fund-grid fund-grid-home">' + funds.map(fundCardHTML).join("") + '</div>' +
-        '</div>' +
-        marketSideHTML() +
-      '</div>' +
+      '<header class="fh-head">' + infoEntriesHTML() + '</header>' +
+      '<div class="fund-grid fund-grid-home">' + funds.map(fundCardHTML).join("") + '</div>' +
+      infoPanelsHTML() +
       '</div>';
   }
 
@@ -500,6 +513,59 @@
     document.title = title;
   }
 
+  /* Two entries each open one floating paper panel. Clicking the active entry,
+     the backdrop / close button, or pressing Escape closes it and returns to
+     the complete nine-card layout. Document-level listeners use an
+     AbortController torn down before the next bind so they never pile up. */
+  var infoAbort = null;
+
+  function bindInfoPanels() {
+    var wrap = $("infoPanels");
+    var entries = document.querySelectorAll(".info-entry");
+    if (!wrap || !entries.length) return;
+    if (infoAbort) { try { infoAbort.abort(); } catch (e) {} infoAbort = null; }
+    var ac = new AbortController();
+    infoAbort = ac;
+    var home = document.querySelector(".fund-home");
+
+    function close() {
+      wrap.classList.remove("open");
+      wrap.removeAttribute("data-active");
+      wrap.setAttribute("aria-hidden", "true");
+      Array.prototype.forEach.call(entries, function (b) {
+        b.setAttribute("aria-expanded", "false");
+      });
+      if (home) home.classList.remove("info-open");
+    }
+    function open(name) {
+      wrap.setAttribute("data-active", name);
+      wrap.classList.add("open");
+      wrap.setAttribute("aria-hidden", "false");
+      Array.prototype.forEach.call(entries, function (b) {
+        b.setAttribute("aria-expanded", b.getAttribute("data-panel") === name ? "true" : "false");
+      });
+      if (home) home.classList.add("info-open");
+    }
+
+    Array.prototype.forEach.call(entries, function (btn) {
+      btn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var name = btn.getAttribute("data-panel");
+        if (wrap.classList.contains("open") && wrap.getAttribute("data-active") === name) {
+          close();
+        } else {
+          open(name);
+        }
+      }, { signal: ac.signal });
+    });
+    wrap.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute && ev.target.hasAttribute("data-close")) close();
+    }, { signal: ac.signal });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && wrap.classList.contains("open")) close();
+    }, { signal: ac.signal });
+  }
+
   /* Hidden leaf easter egg. Only leaves marked data-egg respond. A tap draws
      a tiny hand-drawn firework (irregular, muted olive / champagne / clay)
      plus the wish 「祝你有美好的一天」; both fade and clean up. Each leaf has
@@ -562,6 +628,7 @@
     if (!await loadOverviewData()) return;
     document.body.classList.add("page-monitor");
     showView(overviewHTML(overviewCache), "Fund Overview | Turkey Fund Monitor");
+    bindInfoPanels();
     bindEasterEggs();
     loadFx();
     loadBrief();
@@ -571,6 +638,7 @@
     if (!await loadOverviewData()) return;
     document.body.classList.add("page-monitor");
     showView(universeHTML(overviewCache), "Fund Overview | Turkey Fund Monitor");
+    bindInfoPanels();
     bindEasterEggs();
     loadFx();
     loadBrief();
