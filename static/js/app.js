@@ -731,17 +731,17 @@
     var L = d.links || {};
     var groups = [
       { label: "基金公司", en: "Company", url: L.manager, mainLabel: "官网",
-        title: (d.management_company || "") + " 官网",
+        title: (d.management_company || "") + " · 官网",
         extra: L.fund, extraLabel: "基金详情",
-        extraTitle: (d.management_company || "") + " 基金详情" },
+        extraTitle: (d.management_company || "") + " · 基金详情" },
       { label: "TEFAS", en: "TEFAS", url: L.tefas_home, mainLabel: "官网",
-        title: "TEFAS 官网",
+        title: "TEFAS · 官网",
         extra: L.tefas, extraLabel: "基金详情",
-        extraTitle: "TEFAS 基金详情" },
+        extraTitle: "TEFAS · 基金详情" },
       { label: "KAP", en: "KAP", url: L.kap_home, mainLabel: "官网",
-        title: "KAP 官网",
+        title: "KAP · 官网",
         extra: L.kap, extraLabel: "基金详情",
-        extraTitle: "KAP 基金详情" }
+        extraTitle: "KAP · 基金详情" }
     ];
     var items = groups.map(function (g) {
       var link = g.url
@@ -833,7 +833,7 @@
 
     // Reading order borrowed from a research note: masthead, key figures, the
     // NAV series (the one large data surface), then the supporting blocks.
-    // V3.2: no duplicated 基金数据日期 / 系统更新时间 / 来源 lines.
+    // V3.2: no duplicated date / system update / source lines on this panel.
     return '<div class="detail-topbar">' +
       '<a class="back-overview" href="/monitor">← Fund Universe</a>' +
       "</div>" +
