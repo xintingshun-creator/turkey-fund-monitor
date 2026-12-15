@@ -411,17 +411,6 @@
       'CBRT 外汇买入价（Döviz Alış） · ForexBuying ↗</a>';
   }
 
-  // Format an ISO timestamp as YYYY.MM.DD HH:MM (Beijing) for reader-facing
-  // "data date" and "last successful update" lines. Returns "" when absent.
-  function fxStamp(iso) {
-    if (!iso) return "";
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return "";
-    function p(n) { return n < 10 ? "0" + n : "" + n; }
-    return d.getFullYear() + "." + p(d.getMonth() + 1) + "." + p(d.getDate()) +
-      " " + p(d.getHours()) + ":" + p(d.getMinutes());
-  }
-
   function renderFx(fx) {
     var rateEl = $("fxRate");
     if (!rateEl) return;
@@ -438,15 +427,10 @@
     var chg = $("fxChg");
     chg.textContent = (L.change_pct === null || L.change_pct === undefined) ? "—" : c.text;
     chg.className = "fx-chg num " + c.cls;
-    // Reader-facing surface: rate + official CBRT source link + the real data
-    // date and the last successful fetch time. A weekend/holiday keeps the most
-    // recent official bulletin; showing its date prevents it being read as today.
-    var dateStr = (L.date || "").replace(/-/g, ".");
-    var upd = fxStamp(L.retrieved_at);
-    var meta = fxSourceLink(L.source_url);
-    if (dateStr) meta += '<div class="fx-line">数据日期：' + esc(dateStr) + "</div>";
-    if (upd) meta += '<div class="fx-line">最后更新：' + esc(upd) + "</div>";
-    $("fxMeta").innerHTML = meta;
+    // Reader-facing surface: rate + official CBRT source link only.
+    // V3.9: date/update labels were removed at the user's request. The
+    // automatic fetch and its DB/API time records are untouched.
+    $("fxMeta").innerHTML = fxSourceLink(L.source_url);
 
     var st = fx.stats || {};
     var statRows = [
@@ -740,11 +724,20 @@
   }
 
   function officialSourcesHTML(d) {
+    // V3.9: six official categories per fund — site home + fund page for each
+    // of the manager / TEFAS / KAP. The "extra" sub-link is labelled honestly:
+    // a company homepage is not presented as a fund detail page, and a KAP
+    // category directory is not presented as a fund detail page.
+    var L = d.links || {};
     var groups = [
-      { label: "基金管理公司官网", en: "Management Company", url: d.links.manager,
-        name: d.management_company, extra: d.links.fund },
-      { label: "TEFAS 基金详情页", en: "TEFAS", url: d.links.tefas, name: "TEFAS" },
-      { label: "KAP 公共披露平台", en: "KAP", url: d.links.kap, name: "KAP" }
+      { label: "基金公司官网", en: "Company Site", url: L.manager,
+        name: d.management_company,
+        extra: L.fund, extraLabel: L.fund_is_home ? "公司首页" : "基金页面" },
+      { label: "TEFAS 官网", en: "TEFAS Site", url: L.tefas_home, name: "TEFAS",
+        extra: L.tefas, extraLabel: "基金直达页" },
+      { label: "KAP 官网", en: "KAP Site", url: L.kap_home, name: "KAP",
+        extra: L.kap,
+        extraLabel: L.kap_kind === "category" ? "基金分类目录" : "基金详情页" }
     ];
     var items = groups.map(function (g) {
       var link = g.url
@@ -752,7 +745,8 @@
           esc(g.name || g.label) + ' <span class="ob-arrow">↗</span></a>'
         : '<span class="na">—</span>';
       var extra = g.extra
-        ? '<a class="ob-sub" href="' + esc(g.extra) + '" target="_blank" rel="noopener noreferrer">基金页面 ↗</a>'
+        ? '<a class="ob-sub" href="' + esc(g.extra) + '" target="_blank" rel="noopener noreferrer">' +
+          esc(g.extraLabel || "基金页面") + ' ↗</a>'
         : "";
       return '<div class="ob-item"><div class="ob-k">' + esc(g.label) +
         ' <span class="ob-en">' + esc(g.en) + '</span></div>' +

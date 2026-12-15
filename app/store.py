@@ -325,6 +325,17 @@ def detail(code):
         f = _fund(con, code)
         if not f:
             return None
+        # V3.9: official links are a CONFIG concern, not collected data. Read
+        # them from C.MANAGER_URLS so the six-category links are always the
+        # current canonical values (the funds table may hold older copies and
+        # has no columns for kap_kind / fund_url_is_home).
+        link_cfg = C.MANAGER_URLS.get(f["code"], {})
+        f["manager_url"] = link_cfg.get("manager_url") or f.get("manager_url")
+        f["fund_url"] = link_cfg.get("fund_url") or f.get("fund_url")
+        f["fund_url_is_home"] = bool(link_cfg.get("fund_url_is_home"))
+        f["tefas_url"] = link_cfg.get("tefas_url") or f.get("tefas_url")
+        f["kap_url"] = link_cfg.get("kap_url") or f.get("kap_url")
+        f["kap_kind"] = link_cfg.get("kap_kind", "detail")
         d, alloc, locks, flags = effective(con, f)
         if not d:
             return {"code": f["code"], "name": _display(f), "empty": True}
@@ -343,19 +354,30 @@ def detail(code):
             "links": {
                 "manager": f.get("manager_url"),
                 "fund": f.get("fund_url"),
+                "fund_is_home": bool(f.get("fund_url_is_home")),
+                "tefas_home": C.TEFAS_HOME,
                 "tefas": f.get("tefas_url"),
+                "kap_home": C.KAP_HOME,
                 "kap": f.get("kap_url"),
+                "kap_kind": f.get("kap_kind", "detail"),
             },
             "tefas_status": f.get("tefas_status"),
             "field_meta": meta,
+            # Six-category official links: site home + fund page for each of the
+            # manager / TEFAS / KAP. fund_url_is_home and kap_kind let the UI
+            # label a homepage or a category directory honestly (no disguise).
             "official_sources": [
-                {"label": "基金管理公司官网", "en": "Management Company",
+                {"label": "基金公司官网", "en": "Company Site",
                  "name": f.get("management_company"), "url": f.get("manager_url"),
-                 "fund_url": f.get("fund_url"), "kind": "manager"},
-                {"label": "TEFAS 基金详情页", "en": "TEFAS",
-                 "name": "TEFAS", "url": f.get("tefas_url"), "kind": "tefas"},
-                {"label": "KAP 公共披露平台", "en": "KAP",
-                 "name": "KAP", "url": f.get("kap_url"), "kind": "kap"},
+                 "fund_url": f.get("fund_url"), "fund_is_home": bool(f.get("fund_url_is_home")),
+                 "kind": "manager"},
+                {"label": "TEFAS 官网", "en": "TEFAS Site",
+                 "name": "TEFAS", "url": C.TEFAS_HOME,
+                 "fund_url": f.get("tefas_url"), "kind": "tefas"},
+                {"label": "KAP 官网", "en": "KAP Site",
+                 "name": "KAP", "url": C.KAP_HOME,
+                 "fund_url": f.get("kap_url"), "fund_kind": f.get("kap_kind", "detail"),
+                 "kind": "kap"},
             ],
             "system": {"last_update": local_display_date(get_setting(con, "last_success_at"))
                        if get_setting(con, "last_success_at") else "—",

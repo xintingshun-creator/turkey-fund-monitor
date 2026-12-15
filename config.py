@@ -71,10 +71,15 @@ USER_AGENT = (
 
 TEFAS_DETAIL_URL = "https://www.tefas.gov.tr/tr/fon-detayli-analiz/{code}"
 TEFAS_API_BASE = "https://www.tefas.gov.tr/api/DB/"
-ROTA_FUND_URL = (
-    "https://www.rotaportfoy.com.tr/en/fund-world/"
-    "real-estate-investment-funds/raa/"
-)
+# V3.9: complete six-category official links (user-supplied canonical list).
+# Site homes + per-fund direct pages are kept SEPARATE. KAP fund detail pages
+# are never presented as category directories and vice versa.
+TEFAS_HOME = "https://www.tefas.gov.tr/"
+TEFAS_FUND_URL = "https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod={code}"
+KAP_HOME = "https://www.kap.org.tr/tr"
+KAP_GMF = "https://www.kap.org.tr/tr/YatirimFonlari/GMF"   # GYF category
+KAP_GSF = "https://www.kap.org.tr/tr/YatirimFonlari/GSF"   # GSYF category
+ROTA_FUND_URL = "https://rotaportfoy.com.tr/tr/fon-dunyasi/gayrimenkul-yatirim-fonlari/raa/"
 ROTA_NAV_API = "https://www.rotaportfoy.com.tr/api/Fon/GetFundDataByDatePeriod"
 ATLAS_NAV_API = "https://www.atlasportfoy.com/fon-detay-data/"
 # V3.3: the REAL endpoint behind Anatolia's price chart. The chart JS computes
@@ -88,12 +93,12 @@ ANATOLIA_FIRST_DATA_DATE = "2026-01-13"  # first_data_date from the official pag
 MANAGER_URLS = {
     "RAA": {
         "manager": "Rota Portföy",
-        "manager_url": "https://www.rotaportfoy.com.tr/",
+        "manager_url": "https://rotaportfoy.com.tr/",
         "fund_url": ROTA_FUND_URL,
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/RAA",
-        # RAA is absent from the KAP fund list; this is the official KAP page
-        # of its management company, verified HTTP 200 on 2026-12-01.
-        "kap_url": "https://www.kap.org.tr/tr/sirket-bilgileri/ozet/5540-rota-portfoy-yonetimi-a-s",
+        "tefas_url": TEFAS_FUND_URL.format(code="RAA"),
+        # RAA has no dedicated KAP fund page -> GYF category directory.
+        "kap_url": KAP_GMF,
+        "kap_kind": "category",
         "official_name": "Rota Portföy Yönetimi A.Ş. Avrupa-Anadolu Gayrimenkul Yatırım Fonu",
         "display_name": "Rota RAA",
         "order": 1,
@@ -102,11 +107,12 @@ MANAGER_URLS = {
     },
     "NGC": {
         "manager": "Anatolia Portföy",
-        "manager_url": "https://anatoliaportfoy.com.tr/",
-        "fund_url": "https://anatoliaportfoy.com.tr/tr/fon/mg-harbour-gayrimenkul-yatirim-fonu",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/NGC",
-        # fundOid read from the official KAP fund list, same form as BRE / SSR.
-        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/4028328d998eebe80199947e5bfb0860",
+        "manager_url": "https://www.anatoliaportfoy.com.tr/",
+        "fund_url": "https://www.anatoliaportfoy.com.tr/tr/fonlar/gayrimenkul-yatirim-fonlari",
+        "tefas_url": TEFAS_FUND_URL.format(code="NGC"),
+        # No dedicated KAP fund page supplied -> GYF category directory.
+        "kap_url": KAP_GMF,
+        "kap_kind": "category",
         "official_name": "ANATOLIA GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. MG HARBOUR GAYRİMENKUL YATIRIM FONU",
         "display_name": "MG 港湾",
         "order": 2,
@@ -117,9 +123,10 @@ MANAGER_URLS = {
         "manager": "Atlas Portföy",
         "manager_url": "https://www.atlasportfoy.com/",
         "fund_url": "https://www.atlasportfoy.com/fondetay/bre-birinci-gayrimenkul-yatirim-fonu",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/BRE",
-        # Fund-specific KAP link is given verbatim on the Atlas BRE page.
-        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/4028328d8e21d0ec018e7a5fcdb97ac5",
+        "tefas_url": TEFAS_FUND_URL.format(code="BRE"),
+        # No dedicated KAP fund page supplied -> GYF category directory.
+        "kap_url": KAP_GMF,
+        "kap_kind": "category",
         "official_name": "ATLAS PORTFÖY YÖNETİMİ A.Ş. POLAT BİRİNCİ PROJE GAYRİMENKUL YATIRIM FONU",
         "display_name": "帕莎",
         "order": 3,
@@ -128,10 +135,14 @@ MANAGER_URLS = {
     },
     "SSR": {
         "manager": "Astra Portföy",
-        "manager_url": "https://astraportfoy.com/",
-        "fund_url": "https://www.qinvestportfoy.com/kurucusu-oldugumuz-fonlar/",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/SSR",
-        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/4028328c9e276fa9019e8daa5ba234ae",
+        "manager_url": "https://www.astraportfoy.com.tr/",
+        # User note: the company-page link is the HOMEPAGE, not a fund detail page.
+        "fund_url": "https://www.astraportfoy.com.tr/",
+        "fund_url_is_home": True,
+        "tefas_url": TEFAS_FUND_URL.format(code="SSR"),
+        # GSYF -> KAP GSF category directory (no dedicated fund page supplied).
+        "kap_url": KAP_GSF,
+        "kap_kind": "category",
         "official_name": "ASTRA PORTFÖY YÖNETİMİ A.Ş. STAG GİRİŞİM SERMAYESİ YATIRIM FONU",
         "display_name": "STAG（VC）",
         "order": 4,
@@ -140,12 +151,13 @@ MANAGER_URLS = {
     },
     "GF2": {
         "manager": "One Portföy",
-        "manager_url": "",
-        "fund_url": "",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/GF2",
-        # KAP fund page not verified for this fund; left empty rather than
-        # guessing an identifier. TEFAS remains the authoritative official link.
-        "kap_url": "",
+        "manager_url": "https://oneportfoy.com.tr/",
+        # User note: company-page link is the HOMEPAGE, not a fund detail page.
+        "fund_url": "https://oneportfoy.com.tr/",
+        "fund_url_is_home": True,
+        "tefas_url": TEFAS_FUND_URL.format(code="GF2"),
+        "kap_url": "https://kap.org.tr/tr/fon-bilgileri/ozet/gf2-one-portfoy-yonetimi-a-s-ikinci-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "ONE PORTFÖY YÖNETİMİ A.Ş. İKİNCİ GAYRİMENKUL YATIRIM FONU",
         "display_name": "One GYF 2",
         "order": 5,
@@ -154,12 +166,11 @@ MANAGER_URLS = {
     },
     "YG7": {
         "manager": "24 Portföy",
-        "manager_url": "",
-        "fund_url": "",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/YG7",
-        # KAP fund page not verified for this fund; left empty rather than
-        # guessing an identifier. TEFAS remains the authoritative official link.
-        "kap_url": "",
+        "manager_url": "https://24portfoy.com.tr/",
+        "fund_url": "https://24portfoy.com.tr/fon/menekse-gayrimenkul-yatirim-fonu",
+        "tefas_url": TEFAS_FUND_URL.format(code="YG7"),
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/4028328c838f7bfd0183d5b4c3036efb",
+        "kap_kind": "detail",
         "official_name": "24 GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. YEDİNCİ GAYRİMENKUL YATIRIM FONU",
         "display_name": "24 GYF 7",
         "order": 6,
@@ -168,12 +179,13 @@ MANAGER_URLS = {
     },
     "NH2": {
         "manager": "Neo Portföy",
-        "manager_url": "",
-        "fund_url": "",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/NH2",
-        # KAP fund page not verified for this fund; left empty rather than
-        # guessing an identifier. TEFAS remains the authoritative official link.
-        "kap_url": "",
+        "manager_url": "https://www.neoportfoy.com.tr/",
+        # User note: company-page link is the HOMEPAGE, not a fund detail page.
+        "fund_url": "https://www.neoportfoy.com.tr/",
+        "fund_url_is_home": True,
+        "tefas_url": TEFAS_FUND_URL.format(code="NH2"),
+        "kap_url": "https://kap.org.tr/tr/fon-bilgileri/ozet/nh2-neo-portfoy-yonetimi-a-s-cornerstone-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "NEO PORTFÖY YÖNETİMİ A.Ş. CORNERSTONE GAYRİMENKUL YATIRIM FONU",
         "display_name": "Neo Cornerstone",
         "order": 7,
@@ -182,12 +194,12 @@ MANAGER_URLS = {
     },
     "FT1": {
         "manager": "FT Portföy",
-        "manager_url": "",
-        "fund_url": "",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/FT1",
-        # KAP fund page not verified for this fund; left empty rather than
-        # guessing an identifier. TEFAS remains the authoritative official link.
-        "kap_url": "",
+        "manager_url": "https://ftportfoy.com/",
+        # User supplied this FT real-estate-funds page for both FT1 and NUZ.
+        "fund_url": "https://ftportfoy.com/real-estate-funds/NUZ---MIXED-FINANCE-ESTATE-INVESTMENT-FUND",
+        "tefas_url": TEFAS_FUND_URL.format(code="FT1"),
+        "kap_url": KAP_GMF,
+        "kap_kind": "category",
         "official_name": "FT GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. BİRİNCİ GAYRİMENKUL YATIRIM FONU",
         "display_name": "FT GYF 1",
         "order": 8,
@@ -196,12 +208,11 @@ MANAGER_URLS = {
     },
     "NUZ": {
         "manager": "FT Portföy",
-        "manager_url": "",
-        "fund_url": "",
-        "tefas_url": "https://www.tefas.gov.tr/tr/fon-detayli-analiz/NUZ",
-        # KAP fund page not verified for this fund; left empty rather than
-        # guessing an identifier. TEFAS remains the authoritative official link.
-        "kap_url": "",
+        "manager_url": "https://ftportfoy.com/",
+        "fund_url": "https://ftportfoy.com/real-estate-funds/NUZ---MIXED-FINANCE-ESTATE-INVESTMENT-FUND",
+        "tefas_url": TEFAS_FUND_URL.format(code="NUZ"),
+        "kap_url": "https://kap.org.tr/tr/fon-bilgileri/ozet/nuz-ft-gayrimenkul-ve-girisim-sermayesi-portfoy-yonetimi-a-s-karma-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "FT GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. NUZ GAYRİMENKUL YATIRIM FONU",
         "display_name": "FT NUZ",
         "order": 9,
