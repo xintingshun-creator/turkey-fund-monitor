@@ -724,29 +724,35 @@
   }
 
   function officialSourcesHTML(d) {
-    // V3.9: six official categories per fund — site home + fund page for each
-    // of the manager / TEFAS / KAP. The "extra" sub-link is labelled honestly:
-    // a company homepage is not presented as a fund detail page, and a KAP
-    // category directory is not presented as a fund detail page.
+    // V4.0: three consistent official-source groups. Every group exposes the
+    // same two labels: "官网" (the institution's own site) and "基金详情"
+    // (that institution's page for this specific fund). The group heading
+    // carries the institution name; all three groups use identical wording.
     var L = d.links || {};
     var groups = [
-      { label: "基金公司官网", en: "Company Site", url: L.manager,
-        name: d.management_company,
-        extra: L.fund, extraLabel: L.fund_is_home ? "公司首页" : "基金页面" },
-      { label: "TEFAS 官网", en: "TEFAS Site", url: L.tefas_home, name: "TEFAS",
-        extra: L.tefas, extraLabel: "基金直达页" },
-      { label: "KAP 官网", en: "KAP Site", url: L.kap_home, name: "KAP",
-        extra: L.kap,
-        extraLabel: L.kap_kind === "category" ? "基金分类目录" : "基金详情页" }
+      { label: "基金公司", en: "Company", url: L.manager, mainLabel: "官网",
+        title: (d.management_company || "") + " 官网",
+        extra: L.fund, extraLabel: "基金详情",
+        extraTitle: (d.management_company || "") + " 基金详情" },
+      { label: "TEFAS", en: "TEFAS", url: L.tefas_home, mainLabel: "官网",
+        title: "TEFAS 官网",
+        extra: L.tefas, extraLabel: "基金详情",
+        extraTitle: "TEFAS 基金详情" },
+      { label: "KAP", en: "KAP", url: L.kap_home, mainLabel: "官网",
+        title: "KAP 官网",
+        extra: L.kap, extraLabel: "基金详情",
+        extraTitle: "KAP 基金详情" }
     ];
     var items = groups.map(function (g) {
       var link = g.url
-        ? '<a href="' + esc(g.url) + '" target="_blank" rel="noopener noreferrer">' +
-          esc(g.name || g.label) + ' <span class="ob-arrow">↗</span></a>'
+        ? '<a href="' + esc(g.url) + '" target="_blank" rel="noopener noreferrer"' +
+          (g.title ? ' title="' + esc(g.title) + '"' : '') + '>' +
+          esc(g.mainLabel) + ' <span class="ob-arrow">↗</span></a>'
         : '<span class="na">—</span>';
       var extra = g.extra
-        ? '<a class="ob-sub" href="' + esc(g.extra) + '" target="_blank" rel="noopener noreferrer">' +
-          esc(g.extraLabel || "基金页面") + ' ↗</a>'
+        ? '<a class="ob-sub" href="' + esc(g.extra) + '" target="_blank" rel="noopener noreferrer"' +
+          (g.extraTitle ? ' title="' + esc(g.extraTitle) + '"' : '') + '>' +
+          esc(g.extraLabel) + ' ↗</a>'
         : "";
       return '<div class="ob-item"><div class="ob-k">' + esc(g.label) +
         ' <span class="ob-en">' + esc(g.en) + '</span></div>' +

@@ -212,17 +212,18 @@ def module_status(con):
         "SELECT finished_at, state, inserted, matched_total, brief_date, error "
         "FROM news_runs ORDER BY id DESC LIMIT 1").fetchone()
     ncount = con.execute(
-        "SELECT COUNT(*) FROM news_items WHERE brief_date IS NOT NULL AND "
-        "brief_date = (SELECT MAX(brief_date) FROM news_items)").fetchone()[0]
+        "SELECT COUNT(*) FROM news_items WHERE brief_date IS NOT NULL"
+    ).fetchone()[0]
+    news_states_ok = ("ok", "partial", "no_content")
     out["news"] = {
-        "last_success_at": nr["finished_at"] if nr and nr["state"] in ("ok", "partial") else None,
+        "last_success_at": nr["finished_at"] if nr and nr["state"] in news_states_ok else None,
         "last_run_at": nr["finished_at"] if nr else None,
         "data_date": nr["brief_date"] if nr else None,
         "state": nr["state"] if nr else "none",
-        "ok": bool(nr and nr["state"] in ("ok", "partial")),
+        "ok": bool(nr and nr["state"] in news_states_ok),
         "error": (nr["error"] if nr and nr["state"] == "failed" else None),
         "brief_count": ncount,
-        "source": "RSS (CBRT/AA/Bloomberg HT/TRT)",
+        "source": "RSS (CBRT/AA/Bloomberg HT/Forbes/TRT)",
     }
     return out
 
@@ -363,20 +364,23 @@ def detail(code):
             },
             "tefas_status": f.get("tefas_status"),
             "field_meta": meta,
-            # Six-category official links: site home + fund page for each of the
-            # manager / TEFAS / KAP. fund_url_is_home and kap_kind let the UI
-            # label a homepage or a category directory honestly (no disguise).
+            # V4.0: three consistent official-source groups. Each group carries
+            # the same two link labels — 官网 (institution home) and 基金详情
+            # (the institution's page for this fund).
             "official_sources": [
-                {"label": "基金公司官网", "en": "Company Site",
+                {"label": "基金公司", "en": "Company", "url_label": "官网",
                  "name": f.get("management_company"), "url": f.get("manager_url"),
-                 "fund_url": f.get("fund_url"), "fund_is_home": bool(f.get("fund_url_is_home")),
+                 "fund_url": f.get("fund_url"), "fund_url_label": "基金详情",
+                 "fund_is_home": bool(f.get("fund_url_is_home")),
                  "kind": "manager"},
-                {"label": "TEFAS 官网", "en": "TEFAS Site",
+                {"label": "TEFAS", "en": "TEFAS", "url_label": "官网",
                  "name": "TEFAS", "url": C.TEFAS_HOME,
-                 "fund_url": f.get("tefas_url"), "kind": "tefas"},
-                {"label": "KAP 官网", "en": "KAP Site",
+                 "fund_url": f.get("tefas_url"), "fund_url_label": "基金详情",
+                 "kind": "tefas"},
+                {"label": "KAP", "en": "KAP", "url_label": "官网",
                  "name": "KAP", "url": C.KAP_HOME,
-                 "fund_url": f.get("kap_url"), "fund_kind": f.get("kap_kind", "detail"),
+                 "fund_url": f.get("kap_url"), "fund_url_label": "基金详情",
+                 "fund_kind": f.get("kap_kind", "detail"),
                  "kind": "kap"},
             ],
             "system": {"last_update": local_display_date(get_setting(con, "last_success_at"))

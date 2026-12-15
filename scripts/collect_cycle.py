@@ -138,6 +138,10 @@ def main() -> int:
             "translated": news_result.get("translated"),
             "brief_date": news_result.get("brief_date"),
             "brief_ids": len(news_result.get("brief_ids") or []),
+            "brief_action": news_result.get("brief_action"),
+            "brief_added_id": news_result.get("brief_added_id"),
+            "brief_removed_id": news_result.get("brief_removed_id"),
+            "brief_reason": news_result.get("brief_reason"),
             "translation_errors": news_result.get("translation_errors"),
         },
     }
@@ -161,9 +165,11 @@ def main() -> int:
         print("::warning::TEFAS 本次不可达（超时/断连），9 只基金均未采集成功；"
               "未写入任何数据，网站继续使用上一次成功数据。")
     # News "partial" means the RSS collection succeeded and only some
-    # translation calls failed — good rows are kept, never faked. "failed"
-    # (exception) is the only unhealthy news state.
-    news_ok = news_result.get("state") in ("ok", "partial")
+    # translation calls failed — good rows are kept, never faked. "no_content"
+    # means the feeds were reachable but had no new eligible story: the brief
+    # stays unchanged and the next cycle retries. Only "all_failed" (no source
+    # reachable) or an exception is unhealthy.
+    news_ok = news_result.get("state") in ("ok", "partial", "no_content")
     ok = (fund_ok or source_down) and news_ok
     return 0 if ok else 3
 

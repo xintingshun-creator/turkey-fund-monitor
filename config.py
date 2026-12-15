@@ -77,8 +77,6 @@ TEFAS_API_BASE = "https://www.tefas.gov.tr/api/DB/"
 TEFAS_HOME = "https://www.tefas.gov.tr/"
 TEFAS_FUND_URL = "https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod={code}"
 KAP_HOME = "https://www.kap.org.tr/tr"
-KAP_GMF = "https://www.kap.org.tr/tr/YatirimFonlari/GMF"   # GYF category
-KAP_GSF = "https://www.kap.org.tr/tr/YatirimFonlari/GSF"   # GSYF category
 ROTA_FUND_URL = "https://rotaportfoy.com.tr/tr/fon-dunyasi/gayrimenkul-yatirim-fonlari/raa/"
 ROTA_NAV_API = "https://www.rotaportfoy.com.tr/api/Fon/GetFundDataByDatePeriod"
 ATLAS_NAV_API = "https://www.atlasportfoy.com/fon-detay-data/"
@@ -96,9 +94,8 @@ MANAGER_URLS = {
         "manager_url": "https://rotaportfoy.com.tr/",
         "fund_url": ROTA_FUND_URL,
         "tefas_url": TEFAS_FUND_URL.format(code="RAA"),
-        # RAA has no dedicated KAP fund page -> GYF category directory.
-        "kap_url": KAP_GMF,
-        "kap_kind": "category",
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/raa-rota-portfoy-yonetimi-a-s-avrupa-anadolu-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "Rota Portföy Yönetimi A.Ş. Avrupa-Anadolu Gayrimenkul Yatırım Fonu",
         "display_name": "Rota RAA",
         "order": 1,
@@ -110,9 +107,8 @@ MANAGER_URLS = {
         "manager_url": "https://www.anatoliaportfoy.com.tr/",
         "fund_url": "https://www.anatoliaportfoy.com.tr/tr/fonlar/gayrimenkul-yatirim-fonlari",
         "tefas_url": TEFAS_FUND_URL.format(code="NGC"),
-        # No dedicated KAP fund page supplied -> GYF category directory.
-        "kap_url": KAP_GMF,
-        "kap_kind": "category",
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/ngc-anatolia-gayrimenkul-ve-girisim-sermayesi-portfoy-yonetimi-a-s-mg-harbour-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "ANATOLIA GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. MG HARBOUR GAYRİMENKUL YATIRIM FONU",
         "display_name": "MG 港湾",
         "order": 2,
@@ -124,9 +120,8 @@ MANAGER_URLS = {
         "manager_url": "https://www.atlasportfoy.com/",
         "fund_url": "https://www.atlasportfoy.com/fondetay/bre-birinci-gayrimenkul-yatirim-fonu",
         "tefas_url": TEFAS_FUND_URL.format(code="BRE"),
-        # No dedicated KAP fund page supplied -> GYF category directory.
-        "kap_url": KAP_GMF,
-        "kap_kind": "category",
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/4028328d8e21d0ec018e7a5fcdb97ac5",
+        "kap_kind": "detail",
         "official_name": "ATLAS PORTFÖY YÖNETİMİ A.Ş. POLAT BİRİNCİ PROJE GAYRİMENKUL YATIRIM FONU",
         "display_name": "帕莎",
         "order": 3,
@@ -140,9 +135,8 @@ MANAGER_URLS = {
         "fund_url": "https://www.astraportfoy.com.tr/",
         "fund_url_is_home": True,
         "tefas_url": TEFAS_FUND_URL.format(code="SSR"),
-        # GSYF -> KAP GSF category directory (no dedicated fund page supplied).
-        "kap_url": KAP_GSF,
-        "kap_kind": "category",
+        "kap_url": "https://kap.org.tr/tr/fon-bilgileri/genel/ssr-astra-portfoy-yonetimi-a-s-stag-girisim-sermayesi-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "ASTRA PORTFÖY YÖNETİMİ A.Ş. STAG GİRİŞİM SERMAYESİ YATIRIM FONU",
         "display_name": "STAG（VC）",
         "order": 4,
@@ -156,7 +150,7 @@ MANAGER_URLS = {
         "fund_url": "https://oneportfoy.com.tr/",
         "fund_url_is_home": True,
         "tefas_url": TEFAS_FUND_URL.format(code="GF2"),
-        "kap_url": "https://kap.org.tr/tr/fon-bilgileri/ozet/gf2-one-portfoy-yonetimi-a-s-ikinci-gayrimenkul-yatirim-fonu",
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/gf2-one-portfoy-yonetimi-a-s-ikinci-gayrimenkul-yatirim-fonu",
         "kap_kind": "detail",
         "official_name": "ONE PORTFÖY YÖNETİMİ A.Ş. İKİNCİ GAYRİMENKUL YATIRIM FONU",
         "display_name": "One GYF 2",
@@ -198,8 +192,8 @@ MANAGER_URLS = {
         # User supplied this FT real-estate-funds page for both FT1 and NUZ.
         "fund_url": "https://ftportfoy.com/real-estate-funds/NUZ---MIXED-FINANCE-ESTATE-INVESTMENT-FUND",
         "tefas_url": TEFAS_FUND_URL.format(code="FT1"),
-        "kap_url": KAP_GMF,
-        "kap_kind": "category",
+        "kap_url": "https://www.kap.org.tr/tr/fon-bilgileri/ozet/ft1-ft-gayrimenkul-ve-girisim-sermayesi-portfoy-yonetimi-a-s-birinci-proje-gayrimenkul-yatirim-fonu",
+        "kap_kind": "detail",
         "official_name": "FT GAYRİMENKUL VE GİRİŞİM SERMAYESİ PORTFÖY YÖNETİMİ A.Ş. BİRİNCİ GAYRİMENKUL YATIRIM FONU",
         "display_name": "FT GYF 1",
         "order": 8,

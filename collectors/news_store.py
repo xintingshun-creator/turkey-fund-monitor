@@ -1,6 +1,6 @@
-"""Automated news pipeline: translate -> score -> persist -> select daily brief.
+"""Automated news pipeline: translate -> score -> persist -> rotate daily brief.
 
-Design goals (V2):
+Design goals:
   * Real data only. Every stored row keeps the ORIGINAL published date from the
     source and the exact moment WE fetched it — they are never conflated.
   * Automatic Turkish -> Chinese translation via MyMemory (free, no key). If
@@ -9,6 +9,11 @@ Design goals (V2):
   * Importance scoring is deterministic and transparent (see score_importance).
   * Idempotent: re-running never duplicates; new versions update in place.
   * Failure-safe: a failed collection never deletes or overwrites good rows.
+  * V4.0 daily rotation: the visible brief keeps exactly four items. At most
+    ONE real, newer, non-duplicate story is promoted per Istanbul calendar day;
+    it replaces the oldest item in the current brief and the other three stay
+    untouched. If no qualifying story exists, the brief is left unchanged and
+    the reason is recorded in the run log for the next scheduled retry.
 """
 from __future__ import annotations
 
@@ -18,14 +23,19 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 
 import config as C
-from app.db import db, utcnow_iso
+from app.db import db, get_setting, set_setting, utcnow_iso
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 TRANSLATE_URL = "https://api.mymemory.translated.net/get"
 MAX_TRANSLATE_CHARS = 180
+
+BRIEF_SIZE = 4
+BRIEF_SETTING_KEY = "news_brief_ids"
+BRIEF_MAX_AGE_DAYS = 7
 
 # Category weights — the brief prioritises macro / monetary policy / real
 # estate / capital markets / fund industry, exactly as requested.
@@ -69,7 +79,7 @@ def ensure_news_table() -> None:
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
             started_at      TEXT NOT NULL,
             finished_at     TEXT,
-            state           TEXT NOT NULL,          -- ok / partial / failed
+            state           TEXT NOT NULL,          -- ok / partial / no_content / all_failed
             fetched_total   INTEGER NOT NULL DEFAULT 0,
             matched_total   INTEGER NOT NULL DEFAULT 0,
             inserted        INTEGER NOT NULL DEFAULT 0,
@@ -77,9 +87,22 @@ def ensure_news_table() -> None:
             translated      INTEGER NOT NULL DEFAULT 0,
             brief_date      TEXT,
             brief_ids       TEXT,
+            brief_action    TEXT,                   -- replaced / skipped_* 
+            brief_added_id  TEXT,
+            brief_removed_id TEXT,
+            brief_reason    TEXT,
             error           TEXT
         );
         """)
+        # Existing databases were created before the rotation audit columns
+        # existed. ALTER is skipped in read-only deployments (the committed DB
+        # is migrated by the writable GitHub Actions collector before deploy).
+        if not C.READ_ONLY:
+            cols = {r["name"] for r in con.execute("PRAGMA table_info(news_runs)")}
+            for name in ("brief_action", "brief_added_id", "brief_removed_id",
+                         "brief_reason"):
+                if name not in cols:
+                    con.execute("ALTER TABLE news_runs ADD COLUMN %s TEXT" % name)
 
 
 def _stable_id(title: str) -> str:
@@ -154,8 +177,213 @@ def score_importance(item: dict) -> int:
     return min(score, 10)
 
 
+def _brief_sort_key(row) -> tuple:
+    """Newest first; importance breaks same-day ties; id keeps it stable."""
+    return ((row["published"] or ""), int(row["importance"] or 0), row["id"])
+
+
+def _get_active_brief(con, today: str, *, persist: bool = True) -> list:
+    """Return the current four-item brief, newest first.
+
+    The authoritative membership is the JSON list in settings. The legacy
+    ``brief_date`` markers are still maintained for the API/status layer, but
+    they can span several days because only one item is replaced per day. The
+    first run after upgrading bootstraps the setting from the existing brief.
+    """
+    raw = get_setting(con, BRIEF_SETTING_KEY)
+    if raw:
+        try:
+            ids = json.loads(raw)
+        except (TypeError, ValueError):
+            ids = None
+        if isinstance(ids, list) and ids and len(ids) <= BRIEF_SIZE:
+            marks = ",".join("?" for _ in ids)
+            rows = con.execute(
+                "SELECT id, title_zh, title_original, category, category_label, "
+                "source_name, published, link, importance, fetched_at "
+                "FROM news_items WHERE title_zh <> '' AND id IN (%s)" % marks,
+                tuple(ids),
+            ).fetchall()
+            if len(rows) == len(ids):
+                return sorted(rows, key=_brief_sort_key, reverse=True)
+
+    # Legacy / first-run bootstrap: prefer the newest brief_date cohort, then
+    # fill from the remaining marked rows. On the existing production DB this
+    # selects the four rows with brief_date=2026-12-15 and drops the stale
+    # 2026-12-14 marker left by the old "re-select four daily" logic.
+    rows = con.execute("""
+        SELECT id, title_zh, title_original, category, category_label,
+               source_name, published, link, importance, fetched_at
+        FROM news_items
+        WHERE brief_date IS NOT NULL AND title_zh <> ''
+        ORDER BY brief_date DESC, published DESC, importance DESC, id
+        LIMIT ?
+    """, (BRIEF_SIZE,)).fetchall()
+    if not rows:
+        rows = con.execute("""
+            SELECT id, title_zh, title_original, category, category_label,
+                   source_name, published, link, importance, fetched_at
+            FROM news_items
+            WHERE title_zh <> ''
+              AND published IS NOT NULL AND published <> ''
+              AND published >= date(?, ?)
+            ORDER BY published DESC, importance DESC, id
+            LIMIT ?
+        """, (today, "-%d day" % BRIEF_MAX_AGE_DAYS, BRIEF_SIZE)).fetchall()
+
+    rows = sorted(rows, key=_brief_sort_key, reverse=True)
+    if persist and not C.READ_ONLY:
+        ids = [r["id"] for r in rows]
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            con.execute(
+                "UPDATE news_items SET brief_date=NULL "
+                "WHERE brief_date IS NOT NULL AND id NOT IN (%s)" % marks,
+                tuple(ids),
+            )
+            for r in rows:
+                con.execute(
+                    "UPDATE news_items SET brief_date=COALESCE(brief_date, ?) "
+                    "WHERE id=?", (today, r["id"]))
+        else:
+            con.execute("UPDATE news_items SET brief_date=NULL "
+                        "WHERE brief_date IS NOT NULL")
+        set_setting(con, BRIEF_SETTING_KEY, json.dumps(ids))
+    return rows
+
+
+def _norm_link(value: str | None) -> str:
+    s = (value or "").strip().lower()
+    s = re.sub(r"^https?://(www\.)?", "", s)
+    return s.rstrip("/")
+
+
+def _duplicate_against_brief(cand, active_rows: list) -> bool:
+    """True if cand repeats any story already visible in the brief.
+
+    Combines exact/near title matching, the shared-prefix rule, identical
+    links, and the collector's cross-outlet same-event detector so a reworded
+    headline for one event cannot take a second slot.
+    """
+    ck = _title_key(cand["title_zh"], cand["title_original"])
+    try:
+        from collectors import news as news_collector
+    except Exception:  # noqa: BLE001
+        news_collector = None
+    for row in active_rows:
+        rk = _title_key(row["title_zh"], row["title_original"])
+        if ck and rk:
+            if ck == rk:
+                return True
+            if SequenceMatcher(None, ck, rk).ratio() >= 0.86:
+                return True
+        if _is_dupe(ck, cand["source_name"], cand["published"],
+                    [(rk, row["source_name"], row["published"])]):
+            return True
+        if _norm_link(cand["link"]) == _norm_link(row["link"]):
+            return True
+        if news_collector is not None:
+            try:
+                if news_collector._same_event(dict(cand), dict(row)):
+                    return True
+            except Exception:  # noqa: BLE001
+                pass
+    return False
+
+
+def _select_daily_candidate(con, active_rows: list, today: str):
+    """Pick ONE newer, real, translated, non-duplicate story.
+
+    Returns (candidate_dict | None, reason). The candidate must be strictly
+    newer (by source publication date) than the oldest visible item: replacing
+    an item with an equally old or older story would not be an update.
+    """
+    if not active_rows:
+        return None, "no_active_brief"
+    oldest = active_rows[-1]
+    oldest_pub = oldest["published"] or ""
+    active_ids = [r["id"] for r in active_rows]
+    marks = ",".join("?" for _ in active_ids)
+    candidates = con.execute("""
+        SELECT id, title_zh, title_original, category, category_label,
+               source_name, published, link, importance, fetched_at
+        FROM news_items
+        WHERE title_zh <> ''
+          AND brief_date IS NULL
+          AND published IS NOT NULL AND published <> ''
+          AND published >= date(?, ?)
+          AND published <= date(?, '+1 day')
+          AND id NOT IN (%s)
+        ORDER BY published DESC, importance DESC, fetched_at DESC, id
+        LIMIT 300
+    """ % marks, (today, "-%d day" % BRIEF_MAX_AGE_DAYS, today,
+                  *active_ids)).fetchall()
+    if not candidates:
+        return None, "no_new_translated_news"
+
+    saw_newer = False
+    for cand in candidates:
+        if oldest_pub and (cand["published"] or "") <= oldest_pub:
+            # Sorted newest first: everything left is no newer than the item
+            # we would replace, so this run must leave the brief untouched.
+            break
+        saw_newer = True
+        if _duplicate_against_brief(cand, active_rows):
+            continue
+        return dict(cand), None
+    return None, ("all_newer_candidates_are_duplicates" if saw_newer
+                  else "no_newer_eligible_news")
+
+
+def _apply_daily_rotation(con, today: str, report_state: str) -> dict:
+    """Promote at most one story per Istanbul day, replacing the oldest slot."""
+    active = _get_active_brief(con, today, persist=True)
+    active_ids = [r["id"] for r in active]
+    base = {"action": "skipped_no_candidate", "added_id": None,
+            "removed_id": None, "reason": None, "brief_ids": active_ids}
+
+    if not active:
+        base.update(action="skipped_no_active_brief", reason="no_active_brief")
+        return base
+    if report_state == "all_failed":
+        base.update(action="skipped_collection_failed",
+                    reason="news_sources_unavailable")
+        return base
+
+    # Exactly one promotion per calendar day. Later cron cycles still collect
+    # and translate into the candidate pool, but do not churn the visible list.
+    done = con.execute(
+        "SELECT 1 FROM news_runs WHERE brief_date=? AND brief_action='replaced' "
+        "LIMIT 1", (today,)).fetchone()
+    if done:
+        base.update(action="skipped_already_updated",
+                    reason="one_update_per_day")
+        return base
+
+    candidate, reason = _select_daily_candidate(con, active, today)
+    if not candidate:
+        base.update(action="skipped_no_candidate", reason=reason)
+        return base
+
+    oldest = active[-1]
+    con.execute("UPDATE news_items SET brief_date=NULL WHERE id=?",
+                (oldest["id"],))
+    con.execute("UPDATE news_items SET brief_date=? WHERE id=?",
+                (today, candidate["id"]))
+    new_ids = [candidate["id"]] + [r["id"] for r in active
+                                   if r["id"] != oldest["id"]]
+    set_setting(con, BRIEF_SETTING_KEY, json.dumps(new_ids))
+    return {
+        "action": "replaced",
+        "added_id": candidate["id"],
+        "removed_id": oldest["id"],
+        "reason": None,
+        "brief_ids": new_ids,
+    }
+
+
 def run_news_collection() -> dict:
-    """Fetch, translate, score and persist news. Returns a run report."""
+    """Fetch, translate, score, persist and rotate the four-item brief."""
     ensure_news_table()
     started = utcnow_iso()
     from collectors import news as news_collector
@@ -167,11 +395,15 @@ def run_news_collection() -> dict:
     fetched_at = utcnow_iso()
     errors = []
 
-    # Translate only the most important candidates per run. MyMemory is free
-    # but rate-limited; translating all 35 items each cycle wastes quota and
-    # slows the job. Lower-ranked items are stored with the original title and
-    # get translated in a later pass if they keep ranking high.
-    ranked = sorted(items, key=score_importance, reverse=True)
+    # Translate the most important / newest candidates per run. MyMemory is
+    # free but rate-limited; translating all items each cycle wastes quota.
+    # Freshness comes first so the single daily promotion is not blocked by an
+    # untranslated brand-new headline.
+    ranked = sorted(
+        items,
+        key=lambda it: ((it.get("published") or ""), score_importance(it)),
+        reverse=True,
+    )
     translate_budget = 8
 
     with db() as con:
@@ -219,54 +451,33 @@ def run_news_collection() -> dict:
                       item.get("body_original", ""), score, payload))
                 inserted += 1
 
-        # Select today's 4 most important translated items in Istanbul time.
         today = datetime.now(ISTANBUL).date().isoformat()
-        con.execute("UPDATE news_items SET brief_date=NULL WHERE brief_date=?", (today,))
-        candidates = con.execute("""
-            SELECT id, published, importance, title_zh, title_original,
-                   source_name
-            FROM news_items
-            WHERE title_zh <> ''
-              AND (published IS NULL OR published >= date(?, '-7 day'))
-            ORDER BY importance DESC,
-                     CASE WHEN published IS NULL THEN 1 ELSE 0 END,
-                     published DESC
-            LIMIT 40
-        """, (today,)).fetchall()
-        # Pick four DISTINCT stories: the same item often arrives twice from
-        # one source with a re-written headline, and a brief with two copies
-        # of one story is worse than a brief with a slightly less important
-        # fourth item.
-        picked, seen = [], []
-        for r in candidates:
-            k = _title_key(r["title_zh"], r["title_original"])
-            if _is_dupe(k, r["source_name"], r["published"], seen):
-                continue
-            seen.append((k, r["source_name"], r["published"]))
-            picked.append(r)
-            if len(picked) == 4:
-                break
-        brief_ids = [r["id"] for r in picked]
-        for iid in brief_ids:
-            con.execute("UPDATE news_items SET brief_date=? WHERE id=?", (today, iid))
-
         state = report.get("state", "unknown")
+        rotation = _apply_daily_rotation(con, today, state)
         if errors and state == "ok":
             state = "partial"          # collection ok, some translations failed
+
         con.execute("""
             INSERT INTO news_runs(started_at, finished_at, state, fetched_total,
                 matched_total, inserted, updated, translated, brief_date,
-                brief_ids, error)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                brief_ids, brief_action, brief_added_id, brief_removed_id,
+                brief_reason, error)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (started, utcnow_iso(), state, stats.get("fetched_total", 0),
               stats.get("matched_total", 0), inserted, updated, translated,
-              today, json.dumps(brief_ids), "; ".join(errors[:8]) or None))
+              today, json.dumps(rotation["brief_ids"]), rotation["action"],
+              rotation["added_id"], rotation["removed_id"],
+              rotation["reason"], "; ".join(errors[:8]) or None))
 
     return {
         "state": state,
         "stats": stats,
         "inserted": inserted, "updated": updated, "translated": translated,
-        "brief_date": today, "brief_ids": brief_ids,
+        "brief_date": today, "brief_ids": rotation["brief_ids"],
+        "brief_action": rotation["action"],
+        "brief_added_id": rotation["added_id"],
+        "brief_removed_id": rotation["removed_id"],
+        "brief_reason": rotation["reason"],
         "translation_errors": len(errors),
         "last_run": utcnow_iso(),
     }
@@ -308,23 +519,46 @@ def _is_dupe(key: str, source: str | None, date: str | None,
 
 
 def load_brief(limit: int = 4) -> dict:
-    """Read the persisted daily brief. Returns source dates + freshness."""
+    """Read the persisted four-item brief. Returns source dates + freshness.
+
+    Read-only safe: no writes, no schema changes, no filtering of the active
+    brief by age. An old headline stays visible with its true source date until
+    a newer qualifying story replaces it; the reader is never shown a fabricated
+    or freshly-dated copy of stale news.
+    """
     ensure_news_table()
     with db() as con:
-        rows = con.execute("""
-            SELECT title_zh AS title, title_original, source_name AS source,
-                   published AS date, link, category_label AS category,
-                   importance, fetched_at, brief_date
-            FROM news_items
-            WHERE title_zh <> ''
-              AND (published IS NULL OR published >= date('now', '-7 day'))
-            ORDER BY CASE WHEN brief_date IS NULL THEN 1 ELSE 0 END,
-                     importance DESC, published DESC
-            LIMIT ?
-        """, (max(limit * 6, 24),)).fetchall()
+        today = datetime.now(ISTANBUL).date().isoformat()
+        rows = []
+        raw = get_setting(con, BRIEF_SETTING_KEY)
+        if raw:
+            try:
+                ids = json.loads(raw)
+            except (TypeError, ValueError):
+                ids = None
+            if isinstance(ids, list) and ids:
+                marks = ",".join("?" for _ in ids)
+                rows = con.execute("""
+                    SELECT title_zh AS title, title_original, source_name AS source,
+                           published AS date, link, category_label AS category,
+                           importance, fetched_at, brief_date
+                    FROM news_items
+                    WHERE title_zh <> '' AND id IN (%s)
+                    ORDER BY published DESC, importance DESC, id
+                """ % marks, tuple(ids)).fetchall()
+        if not rows:
+            rows = con.execute("""
+                SELECT title_zh AS title, title_original, source_name AS source,
+                       published AS date, link, category_label AS category,
+                       importance, fetched_at, brief_date
+                FROM news_items
+                WHERE title_zh <> '' AND brief_date IS NOT NULL
+                ORDER BY brief_date DESC, published DESC, importance DESC, id
+                LIMIT ?
+            """, (max(limit * 2, 8),)).fetchall()
         last = con.execute(
-            "SELECT finished_at, state, fetched_total, error FROM news_runs "
-            "ORDER BY id DESC LIMIT 1").fetchone()
+            "SELECT finished_at, state, fetched_total, brief_action, brief_reason, error "
+            "FROM news_runs ORDER BY id DESC LIMIT 1").fetchone()
     # Defensive de-duplication at read time: a brief stored before the
     # selection filter existed must not show the same story twice.
     items, seen = [], []
@@ -342,5 +576,7 @@ def load_brief(limit: int = 4) -> dict:
         "items": items,
         "last_collected_at": last["finished_at"] if last else None,
         "last_state": last["state"] if last else None,
+        "last_brief_action": last["brief_action"] if last else None,
+        "last_brief_reason": last["brief_reason"] if last else None,
         "source_count": len({i["source"] for i in items}),
     }
