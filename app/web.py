@@ -169,11 +169,13 @@ def api_health():
     """Proof of the five-layer wiring, read straight from SQLite."""
     with db() as con:
         s = store.system_status(con)
+        modules = store.module_status(con)
         counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("funds", "snapshots", "nav_history", "field_meta",
-                            "update_runs", "fund_collection_status", "fx_rates")}
+                            "update_runs", "fund_collection_status", "fx_rates",
+                            "news_items", "news_runs")}
     return ok({
-        "service": C.BRAND + " V3.7",
+        "service": C.BRAND + " V3.8",
         "checked_at": datetime.now(ZoneInfo(C.TIMEZONE)).isoformat(timespec="seconds"),
         "timezone": C.TIMEZONE,
         "database": str(C.DB_PATH),
@@ -190,6 +192,7 @@ def api_health():
         "embedded_data": False,
         "counts": counts,
         "status": s,
+        "modules": modules,
     })
 
 
@@ -212,7 +215,7 @@ def api_nav(code):
 
 @app.get("/api/fx")
 def api_fx():
-    """CBRT official USD/TRY (selling) — latest value + history for the chart."""
+    """CBRT official USD/TRY buying rate (ForexBuying) — value + history."""
     return ok({"fx": store.fx_series(request.args.get("period", "1m"))})
 
 
@@ -229,10 +232,11 @@ def api_fx_refresh():
 def api_status():
     with db() as con:
         s = store.system_status(con)
+        modules = store.module_status(con)
         s["next_run"] = next_run_time().isoformat()
         s["schedule_enabled"] = C.SCHEDULE_ENABLED
         s["timezone"] = C.TIMEZONE
-    return ok({"status": s})
+    return ok({"status": s, "modules": modules})
 
 
 @app.get("/api/sources")

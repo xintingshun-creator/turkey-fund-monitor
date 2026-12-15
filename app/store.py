@@ -159,6 +159,74 @@ def collection_state(con):
     return [dict(r) for r in rows]
 
 
+def module_status(con):
+    """Per-module (funds / fx / news) last success, data date and failure state.
+
+    Every module reports independently so one source's outage can never be
+    masked by another's success. Values come only from persisted DB columns —
+    never from now() — so a failed collection keeps its last-good timestamp and
+    real data date, and an explicit error is surfaced instead of a fake 0.
+    """
+    out = {}
+
+    # --- funds -----------------------------------------------------------
+    last_run = con.execute(
+        "SELECT status, finished_at, funds_ok, funds_failed, message "
+        "FROM update_runs ORDER BY rowid DESC LIMIT 1").fetchone()
+    fund_date = con.execute(
+        "SELECT MAX(data_date) FROM snapshots WHERE data_date IS NOT NULL"
+    ).fetchone()[0]
+    last_success = get_setting(con, "last_success_at")
+    out["funds"] = {
+        "last_success_at": last_success,
+        "last_run_at": last_run["finished_at"] if last_run else None,
+        "data_date": fund_date,
+        "state": (last_run["status"] if last_run else "none"),
+        "ok": bool(last_run and last_run["funds_ok"] and
+                   last_run["status"] != "failed"),
+        "error": None if (not last_run or last_run["status"] != "failed")
+                  else (last_run["message"] or None),
+        "source": "TEFAS",
+    }
+
+    # --- FX (CBRT ForexBuying) -------------------------------------------
+    fx = con.execute(
+        "SELECT rate_date, retrieved_at, source, source_url, usd_buy, usd_sell "
+        "FROM fx_rates ORDER BY rate_date DESC LIMIT 1").fetchone()
+    out["fx"] = {
+        "last_success_at": fx["retrieved_at"] if fx else None,
+        "data_date": fx["rate_date"] if fx else None,
+        "state": "ok" if (fx and fx["usd_buy"] is not None) else "unavailable",
+        "ok": bool(fx and fx["usd_buy"] is not None),
+        "error": None if (fx and fx["usd_buy"] is not None)
+                  else "CBRT 官方汇率尚未采集或买入价缺失",
+        "caliber": "ForexBuying",
+        "source": fx["source"] if fx else "CBRT",
+        "source_url": (fx["source_url"] if fx else None)
+                      or "https://www.tcmb.gov.tr/kurlar/kurlar_en.html",
+        "rate": fx["usd_buy"] if fx else None,
+    }
+
+    # --- news ------------------------------------------------------------
+    nr = con.execute(
+        "SELECT finished_at, state, inserted, matched_total, brief_date, error "
+        "FROM news_runs ORDER BY id DESC LIMIT 1").fetchone()
+    ncount = con.execute(
+        "SELECT COUNT(*) FROM news_items WHERE brief_date IS NOT NULL AND "
+        "brief_date = (SELECT MAX(brief_date) FROM news_items)").fetchone()[0]
+    out["news"] = {
+        "last_success_at": nr["finished_at"] if nr and nr["state"] in ("ok", "partial") else None,
+        "last_run_at": nr["finished_at"] if nr else None,
+        "data_date": nr["brief_date"] if nr else None,
+        "state": nr["state"] if nr else "none",
+        "ok": bool(nr and nr["state"] in ("ok", "partial")),
+        "error": (nr["error"] if nr and nr["state"] == "failed" else None),
+        "brief_count": ncount,
+        "source": "RSS (CBRT/AA/Bloomberg HT/TRT)",
+    }
+    return out
+
+
 def system_status(con):
     # rowid reflects insertion order, which is the true run sequence even if a
     # seed row carries a different UTC offset or the clock is adjusted.
@@ -201,13 +269,37 @@ def system_status(con):
 def overview():
     with db() as con:
         status = system_status(con)
+        # The newest valuation date actually present in the database is the
+        # only honest proxy for "the market's latest published business day".
+        # Deriving it from today's date would mark every fund stale on weekends
+        # and holidays; deriving it from the data itself does not. All nine
+        # monitored funds publish on the same TEFAS business days, so a fund
+        # lagging this date has genuinely NOT received the latest official
+        # figures and must be surfaced rather than shown as if fresh.
+        latest_date = con.execute(
+            "SELECT MAX(data_date) FROM snapshots WHERE data_date IS NOT NULL"
+        ).fetchone()[0]
+        coll = {r["code"]: r for r in collection_state(con)}
         items = []
         for f in list_funds(con):
             d, _, _, _ = effective(con, f)
+            cs = coll.get(f["code"], {})
             if not d:
-                items.append({"code": f["code"], "name": _display(f), "empty": True})
+                items.append({
+                    "code": f["code"], "name": _display(f), "empty": True,
+                    "data_date": None, "source": None, "stale": True,
+                    "collection_status": cs.get("last_attempt_status"),
+                    "collection_error": cs.get("last_error"),
+                })
                 continue
             meta = _field_meta(con, f["id"])
+            # Honest freshness: lagging the newest REAL valuation date in the
+            # database means this fund's figures are older than what is already
+            # available — an anomaly that must be reported, never hidden.
+            stale = bool(
+                d["origin"] == "seed"
+                or (latest_date and d["data_date"] and d["data_date"] < latest_date)
+            )
             items.append({
                 "code": f["code"], "name": _display(f),
                 "data_date": d["data_date"], "source": d["source"],
@@ -219,10 +311,13 @@ def overview():
                 "yearly_return": _confirmed(d["yearly_return"], meta, "yearly_return"),
                 "investors": _confirmed(d["investors"], meta, "investors"),
                 "shares": _confirmed(d["shares"], meta, "shares"),
-                "stale": d["origin"] == "seed",
+                "stale": stale,
+                "collection_status": cs.get("last_attempt_status"),
+                "collection_error": cs.get("last_error"),
             })
         return {"status": status, "funds": items, "timezone": C.TIMEZONE,
-                "brand": C.BRAND, "brand_cn": C.BRAND_CN, "today": today_cn()}
+                "brand": C.BRAND, "brand_cn": C.BRAND_CN, "today": today_cn(),
+                "data_as_of": latest_date}
 
 
 def detail(code):
@@ -352,11 +447,17 @@ FX_PERIOD_DAYS = {"1m": 31, "3m": 92, "1y": 366}
 
 
 def fx_series(period="1m"):
-    """CBRT official USD/TRY (Döviz Satış) series, read from SQLite only.
+    """CBRT official USD/TRY BUYING rate (Döviz Alış / ForexBuying).
+
+    Authoritative caliber is ``ForexBuying`` — never ForexSelling and never a
+    concatenated/misspelled field. ForexSelling remains stored only as a
+    secondary ``sell`` reference and is not the headline value.
 
     The latest point is the most recent PUBLISHED bulletin, which may be older
-    than the Beijing calendar date; `latest.date` is therefore always shown
-    next to the rate.
+    than the Beijing calendar date (weekend / Turkish public holiday). We keep
+    that last valid official rate and always expose its real ``date`` plus the
+    ``retrieved_at`` (last successful fetch) time, so a stale rate can never be
+    mistaken for today's.
     """
     period = period if period in FX_PERIOD_DAYS else "1m"
     with db() as con:
@@ -369,12 +470,13 @@ def fx_series(period="1m"):
                 "latest": None, "empty_reason": "CBRT 官方汇率尚未采集"}
     latest, prev = rows[-1], (rows[-2] if len(rows) > 1 else None)
     change = None
-    if prev and prev["usd_sell"]:
-        change = (latest["usd_sell"] / prev["usd_sell"] - 1) * 100
+    if prev and prev["usd_buy"]:
+        change = (latest["usd_buy"] / prev["usd_buy"] - 1) * 100
     last_d = datetime.strptime(latest["rate_date"], "%Y-%m-%d").date()
     cutoff = last_d - timedelta(days=FX_PERIOD_DAYS[period])
-    pts = [{"date": r["rate_date"], "rate": r["usd_sell"]}
-           for r in rows if datetime.strptime(r["rate_date"], "%Y-%m-%d").date() >= cutoff]
+    pts = [{"date": r["rate_date"], "rate": r["usd_buy"]}
+           for r in rows if r["usd_buy"] is not None
+           and datetime.strptime(r["rate_date"], "%Y-%m-%d").date() >= cutoff]
 
     def _ref(days):
         edge = last_d - timedelta(days=days)
@@ -383,35 +485,39 @@ def fx_series(period="1m"):
         return cand[-1] if cand else None
 
     def _chg(ref):
-        if not ref or not ref["usd_sell"]:
+        if not ref or not ref["usd_buy"]:
             return None
-        return (latest["usd_sell"] / ref["usd_sell"] - 1) * 100
+        return (latest["usd_buy"] / ref["usd_buy"] - 1) * 100
 
     r30, r365 = _ref(30), _ref(365)
     win = [r for r in rows
-           if datetime.strptime(r["rate_date"], "%Y-%m-%d").date()
+           if r["usd_buy"] is not None
+           and datetime.strptime(r["rate_date"], "%Y-%m-%d").date()
            >= last_d - timedelta(days=365)]
     return {
         "available": True, "period": period,
         "latest": {
-            "date": latest["rate_date"], "rate": latest["usd_sell"],
-            "buy": latest["usd_buy"], "bulletin_no": latest["bulletin_no"],
+            "date": latest["rate_date"],
+            "rate": latest["usd_buy"],          # authoritative: ForexBuying
+            "buy": latest["usd_buy"],
+            "sell": latest["usd_sell"],         # secondary reference only
+            "bulletin_no": latest["bulletin_no"],
             "change_pct": change,
             "prev_date": prev["rate_date"] if prev else None,
-            "prev_rate": prev["usd_sell"] if prev else None,
+            "prev_rate": prev["usd_buy"] if prev else None,
             "source": latest["source"], "source_url": latest["source_url"],
             "retrieved_at": latest["retrieved_at"],
         },
         "stats": {
             "chg_30d": _chg(r30), "ref_30d": r30["rate_date"] if r30 else None,
             "chg_1y": _chg(r365), "ref_1y": r365["rate_date"] if r365 else None,
-            "low_1y": min((r["usd_sell"] for r in win), default=None),
-            "high_1y": max((r["usd_sell"] for r in win), default=None),
+            "low_1y": min((r["usd_buy"] for r in win), default=None),
+            "high_1y": max((r["usd_buy"] for r in win), default=None),
         },
         "points": pts, "count": len(pts),
         "coverage": {"first": rows[0]["rate_date"], "last": latest["rate_date"],
                      "total": len(rows)},
-        "caliber": "CBRT Döviz Satış / ForexSelling",
+        "caliber": "CBRT Döviz Alış / ForexBuying (USD 买入价)",
     }
 
 

@@ -136,6 +136,7 @@ main.wrap{padding-top:30px;}
 .fx-meta{margin-top:auto;padding-top:14px;font-size:10px;color:var(--faint);line-height:1.7;}
 .fx-src-link{color:var(--faint);border-bottom:1px solid transparent;padding-bottom:1px;}
 .fx-src-link:hover{color:var(--ink);border-color:var(--line);}
+.fx-line{color:var(--faint);}
 
 /* ---- 3.3 weekly brief ---- */
 .ob-head{

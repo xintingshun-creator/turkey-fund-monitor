@@ -121,8 +121,10 @@ EXCLUDE_RULES = [
     r"\buniversite ogrenci", r"\btenis", r"\btenisci",
 ]
 
-# Only articles newer than this many days are kept.
-MAX_AGE_DAYS = 45
+# Only articles newer than this many days enter the candidate pool. Kept
+# deliberately tight: the daily 4-item brief must be genuinely recent market
+# news, never padded with stale stories. (The read-time brief window is 7 days.)
+MAX_AGE_DAYS = 10
 
 _TR_MAP = str.maketrans({
     "ı": "i", "İ": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g",

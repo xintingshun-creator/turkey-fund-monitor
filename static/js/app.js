@@ -408,7 +408,18 @@
     return '<a class="fx-src-link" href="' + esc(srcUrl) + '" ' +
       'target="_blank" rel="noopener noreferrer" ' +
       'title="打开土耳其央行官方汇率页面">' +
-      'CBRT 外汇卖出价（Döviz Satış） · ForexSelling</a>';
+      'CBRT 外汇买入价（Döviz Alış） · ForexBuying ↗</a>';
+  }
+
+  // Format an ISO timestamp as YYYY.MM.DD HH:MM (Beijing) for reader-facing
+  // "data date" and "last successful update" lines. Returns "" when absent.
+  function fxStamp(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    function p(n) { return n < 10 ? "0" + n : "" + n; }
+    return d.getFullYear() + "." + p(d.getMonth() + 1) + "." + p(d.getDate()) +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
   function renderFx(fx) {
@@ -427,10 +438,15 @@
     var chg = $("fxChg");
     chg.textContent = (L.change_pct === null || L.change_pct === undefined) ? "—" : c.text;
     chg.className = "fx-chg num " + c.cls;
-    // Reader-facing surface: the rate and the official CBRT source link only.
-    // Data date / bulletin number / retrieval time remain in the API + DB +
-    // collector logs for monitoring, but are intentionally not rendered here.
-    $("fxMeta").innerHTML = fxSourceLink(L.source_url);
+    // Reader-facing surface: rate + official CBRT source link + the real data
+    // date and the last successful fetch time. A weekend/holiday keeps the most
+    // recent official bulletin; showing its date prevents it being read as today.
+    var dateStr = (L.date || "").replace(/-/g, ".");
+    var upd = fxStamp(L.retrieved_at);
+    var meta = fxSourceLink(L.source_url);
+    if (dateStr) meta += '<div class="fx-line">数据日期：' + esc(dateStr) + "</div>";
+    if (upd) meta += '<div class="fx-line">最后更新：' + esc(upd) + "</div>";
+    $("fxMeta").innerHTML = meta;
 
     var st = fx.stats || {};
     var statRows = [
