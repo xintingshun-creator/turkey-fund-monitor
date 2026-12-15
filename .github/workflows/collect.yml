@@ -6,7 +6,7 @@ name: Update data
 # for the deployed website:
 #
 #   GitHub Actions (here, writable Linux runner)
-#     -> collect funds (TEFAS) + FX (TCMB/CBRT ForexSelling) + news (RSS)
+#     -> collect funds (TEFAS) + FX (TCMB/CBRT ForexBuying) + news (RSS)
 #     -> write data/monitor.db, checkpoint + convert to DELETE journal
 #     -> commit + push the changed database
 #     -> Vercel detects the commit, redeploys, and the site serves the NEW data
@@ -18,11 +18,14 @@ name: Update data
 
 on:
   schedule:
-    # Cron is UTC. TEFAS/TCMB publish on Istanbul business days. Run four times
-    # a day on weekdays so a newly published bulletin is picked up promptly;
-    # the collector itself is idempotent and writes nothing when nothing new
-    # is published, so a no-op run produces no commit and no redeploy.
-    - cron: '30 2,6,10,14 * * *'
+    # Cron is UTC (Istanbul = UTC+3 in winter, UTC+3 year-round since 2016).
+    # The 13:30 UTC run is 16:30 Istanbul — AFTER the CBRT daily bulletin is
+    # published — so the business-day FX rate is captured the same day. The
+    # collector is idempotent: on weekends / Turkish public holidays CBRT has
+    # no bulletin, nothing new is written, and the last valid official rate
+    # (with its real date) is kept untouched. A no-op run makes no commit and
+    # triggers no redeploy.
+    - cron: '30 1,6,10,13,17 * * *'
   workflow_dispatch:   # manual "Run workflow" from the Actions tab
 
 permissions:
@@ -100,18 +103,33 @@ jobs:
             print("ERROR: database still in WAL mode; not deploy-safe", file=sys.stderr); sys.exit(6)
           PY
 
-      - name: Commit updated database (triggers Vercel redeploy)
+      - name: Commit updated database
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if git diff --quiet -- data/monitor.db; then
-            echo "No new official data; database unchanged -> no redeploy needed."
+            echo "No new official data; database unchanged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git add data/monitor.db
-            # NOTE: no [skip ci] here. Vercel's Git integration redeploys on
-            # push, so the commit MUST trigger a deployment — that is the whole
-            # point of committing the refreshed database.
+            # No [skip ci]: keep every push visible and auditable.
             git commit -m "chore(data): refresh funds/fx/news"
             git push
-            echo "Database committed and pushed -> Vercel will redeploy with fresh real data."
+            echo "Database committed and pushed."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The Vercel site is deploy-hook based and does NOT auto-redeploy on Git
+      # push. Calling the hook here closes the loop: every data commit is
+      # followed by an explicit production deployment, so the site can never
+      # sit on stale data while GitHub already has the fresh database.
+      # The hook URL is a secret (never committed in plaintext).
+      - name: Trigger Vercel production deployment
+        if: steps.commit.outputs.changed == 'true'
+        run: |
+          if [ -z "${{ secrets.VERCEL_DEPLOY_HOOK }}" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK secret is missing; production would stay stale."
+            exit 7
+          fi
+          curl -sS -X POST -w "\nHTTP %{http_code}\n" "${{ secrets.VERCEL_DEPLOY_HOOK }}"
