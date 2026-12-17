@@ -159,7 +159,7 @@ def api_news_brief():
         "last_collected_at": data["last_collected_at"],
         "last_state": data["last_state"],
         "source_count": data["source_count"],
-        "timezone": C.COLLECT_TZ,
+        "timezone": "Asia/Shanghai",
     })
 
 

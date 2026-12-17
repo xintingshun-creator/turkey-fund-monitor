@@ -1,0 +1,24 @@
+name: Deploy production (code push)
+
+# Code pushes trigger a Vercel production deployment via the deploy hook.
+# Data-only commits (data/monitor.db) are ignored here because the fund/FX/news
+# workflows already call the hook themselves right after pushing new data.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'data/monitor.db'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel production deployment
+        run: |
+          if [ -z "${{ secrets.VERCEL_DEPLOY_HOOK }}" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK secret is missing; production would stay stale."
+            exit 7
+          fi
+          curl -sS -X POST -w "\nHTTP %{http_code}\n" "${{ secrets.VERCEL_DEPLOY_HOOK }}"
