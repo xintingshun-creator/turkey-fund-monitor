@@ -1,0 +1,62 @@
+name: Update funds (every 3 hours)
+
+# Independent fund-data task: checks TEFAS at least every 3 hours, updates the
+# SQLite database only when new official data exists, then commits the DB and
+# triggers a Vercel production deployment. Failures keep the last-good data.
+# GitHub Actions cron is UTC. 10 */3 = 00:10, 03:10, ... UTC (every 3 hours).
+
+on:
+  schedule:
+    - cron: '10 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-write
+  cancel-in-progress: false
+
+jobs:
+  funds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Run fund collection task
+        run: python scripts/collect_funds.py 2>&1 | tee funds-report.txt
+
+      - name: Commit updated database
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- data/monitor.db; then
+            echo "No new official fund data; database unchanged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git add data/monitor.db
+            git commit -m "chore(data): refresh funds"
+            git push
+            echo "Database committed and pushed."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Vercel production deployment
+        if: steps.commit.outputs.changed == 'true'
+        run: |
+          if [ -z "${{ secrets.VERCEL_DEPLOY_HOOK }}" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK secret is missing; production would stay stale."
+            exit 7
+          fi
+          curl -sS -X POST -w "\nHTTP %{http_code}\n" "${{ secrets.VERCEL_DEPLOY_HOOK }}"

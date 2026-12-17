@@ -73,11 +73,12 @@ SOURCES = [
 
 # ------------------------------------------------------- topic classification
 # Patterns are matched against a Turkish->ASCII normalised copy of the text.
-CATEGORY_ORDER = ["macro", "real_estate", "funds_capital"]
+CATEGORY_ORDER = ["macro", "real_estate", "funds_capital", "regulation_business"]
 CATEGORY_LABEL = {
     "macro": "宏观经济",
     "real_estate": "房地产市场",
     "funds_capital": "基金与资本市场",
+    "regulation_business": "监管与商业事件",
 }
 CATEGORY_RULES = {
     "macro": [
@@ -97,11 +98,22 @@ CATEGORY_RULES = {
         r"\bmortgage\b", r"\bhousing\b", r"\breal estate\b", r"\btapu\b",
     ],
     "funds_capital": [
-        r"\bspk\b", r"\bsermaye piyasasi", r"\bgyf\b", r"\bgsyf\b", r"\bfon\b",
+        r"\bsermaye piyasasi", r"\bgyf\b", r"\bgsyf\b", r"\bfon\b",
         r"\bfonu\b", r"\bfonlar", r"\bborsa", r"\bbist\b", r"\bhalka arz",
         r"\bmenkul kiymet", r"\bpay piyasasi", r"\bendeks", r"\btemettu",
         r"\bportfoy", r"\btahvil", r"\bbono\b", r"\brepo\b", r"\bkripto",
         r"\bvarlik", r"\bfinansman bonosu",
+    ],
+    # Fourth requested direction: important regulatory policy, business events
+    # and market developments (SPK / BDDK / competition authority / official
+    # gazette / M&A / tenders / corporate news).
+    "regulation_business": [
+        r"\bspk\b", r"\bbddk\b", r"\brekabet kurumu\b", r"\bresmi gazete\b",
+        r"\byonetmelik", r"\bteblig", r"\bduzenleme", r"\bdenetim\b",
+        r"\bceza\b", r"\bsorusturma", r"\bihale\b", r"\bsatin alma",
+        r"\bbirlesme", r"\bdevralma", r"\biflas", r"\bkonkordato",
+        r"\btesvik\b", r"\bsirket", r"\bbanka\b", r"\bbankalar\b",
+        r"\bticaret\b", r"\byatirim\b",
     ],
 }
 # A capital-markets item must be anchored to the Turkish market; generic

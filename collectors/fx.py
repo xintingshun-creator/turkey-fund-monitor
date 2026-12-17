@@ -3,12 +3,15 @@
 Source of truth: https://www.tcmb.gov.tr/kurlar/today.xml (latest bulletin) and
 https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml (one XML per business day).
 
-Caliber rule (non-negotiable): the dashboard uses **Döviz Alış / ForexBuying**
-(the official FX BUYING rate) as the authoritative USD/TRY value. The exact
-XML tag is ``ForexBuying`` — NOT the Selling value and never a concatenated
-``ForexSellingForexBuying``. ForexSelling is stored only as a secondary
-reference field and is never shown as the headline rate. Banknote (efektif)
-rates, commercial-bank quotes and third-party mid-rates are never mixed in.
+Caliber rule (non-negotiable): the dashboard uses **Döviz Satış / ForexSelling**
+(the official FX SELLING rate) as the authoritative USD/TRY value. The exact
+XML tag is ``ForexSelling`` — NOT the buying value and never a concatenated
+``ForexSellingForexBuying``. ForexBuying is stored only as a secondary audit
+field and is never shown as the headline rate. Banknote (efektif) rates,
+commercial-bank quotes and third-party mid-rates are never mixed in.
+
+The XML endpoints are FETCH-ONLY. The human-readable page users click is a
+separate constant (``config.CBRT_FX_OFFICIAL_PAGE``).
 
 Date rule: `rate_date` is the bulletin date printed inside the XML (Istanbul
 date). If CBRT has not published today's bulletin yet, the newest published
@@ -26,8 +29,8 @@ import config as C
 from app.db import db, utcnow_iso
 from collectors.base import CollectError, http_get, log_line
 
-CBRT_TODAY = "https://www.tcmb.gov.tr/kurlar/today.xml"
-CBRT_DAY = "https://www.tcmb.gov.tr/kurlar/{yyyymm}/{ddmmyyyy}.xml"
+CBRT_TODAY = C.CBRT_FX_TODAY_XML
+CBRT_DAY = C.CBRT_FX_DAY_XML
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 SOURCE = "CBRT"
 CACHE_DIR = C.PROBE_DIR / "fx"
@@ -83,22 +86,33 @@ def _parse(raw: str) -> dict | None:
     for cur in root.findall("Currency"):
         if (cur.get("Kod") or cur.get("CurrencyCode")) != "USD":
             continue
-        # ForexBuying is the authoritative caliber. If it is missing/invalid
-        # we do NOT fall back to ForexSelling — that would silently change the
-        # metric. A bulletin without a buying price is treated as unusable.
+        # ForexSelling is the authoritative caliber. If it is missing/invalid
+        # we do NOT fall back to ForexBuying — that would silently change the
+        # metric. A bulletin without a selling price is treated as unusable.
         buy = (cur.findtext("ForexBuying") or "").strip()
         sell = (cur.findtext("ForexSelling") or "").strip()
         unit = (cur.findtext("Unit") or "1").strip()
-        if not buy:
+        if not sell:
             return None
         try:
-            buy_value = float(buy.replace(",", "."))
+            sell_value = float(sell.replace(",", "."))
         except ValueError:
             return None
+        # Sanity guard: a positive, plausible USD/TRY quote. A zero/absurd
+        # value must never overwrite a valid stored rate.
+        if not (0 < sell_value < 10000):
+            return None
+        buy_value = None
+        if buy:
+            try:
+                bv = float(buy.replace(",", "."))
+                buy_value = bv if 0 < bv < 10000 else None
+            except ValueError:
+                buy_value = None
         return {
             "rate_date": rate_date.isoformat(),
+            "usd_sell": sell_value,
             "usd_buy": buy_value,
-            "usd_sell": float(sell.replace(",", ".")) if sell else None,
             "unit": int(unit or 1),
             "bulletin_no": (root.get("Bulten_No") or "").strip() or None,
         }
@@ -119,7 +133,8 @@ def _store(rows: list[dict]) -> int:
                 "usd_sell=excluded.usd_sell, usd_buy=excluded.usd_buy, "
                 "unit=excluded.unit, bulletin_no=excluded.bulletin_no, "
                 "retrieved_at=excluded.retrieved_at "
-                "WHERE fx_rates.usd_buy IS NOT excluded.usd_buy",
+                "WHERE fx_rates.usd_sell IS NOT excluded.usd_sell "
+                "OR fx_rates.usd_buy IS NOT excluded.usd_buy",
                 (r["rate_date"], r["usd_sell"], r["usd_buy"], r["unit"],
                  r["bulletin_no"], SOURCE,
                  CBRT_DAY.format(yyyymm=r["rate_date"][:7].replace("-", ""),
@@ -196,23 +211,26 @@ def update(days_back: int = 120, max_requests: int = 130) -> dict:
             "SELECT * FROM fx_rates ORDER BY rate_date DESC LIMIT 2").fetchall()
     latest = [dict(r) for r in latest]
     change = None
-    if len(latest) == 2 and latest[1]["usd_buy"]:
-        change = (latest[0]["usd_buy"] / latest[1]["usd_buy"] - 1) * 100
+    if len(latest) == 2 and latest[1]["usd_sell"]:
+        change = (latest[0]["usd_sell"] / latest[1]["usd_sell"] - 1) * 100
     result = {
         "ok": bool(latest),
+        "today_fetch_ok": today_raw is not None,
         "requested": requested,
         "inserted": inserted,
         "latest_date": latest[0]["rate_date"] if latest else None,
-        # Authoritative caliber is ForexBuying (Döviz Alış / USD buy rate).
-        "latest_rate": latest[0]["usd_buy"] if latest else None,
+        # Authoritative caliber is ForexSelling (Döviz Satış / USD sell rate).
+        "latest_rate": latest[0]["usd_sell"] if latest else None,
         "prev_date": latest[1]["rate_date"] if len(latest) == 2 else None,
-        "prev_rate": latest[1]["usd_buy"] if len(latest) == 2 else None,
+        "prev_rate": latest[1]["usd_sell"] if len(latest) == 2 else None,
         "change_pct": change,
         "no_bulletin_days": len(missing),
         "source": SOURCE,
-        "caliber": "CBRT ForexBuying (Döviz Alış / USD 买入价)",
-        "message": (f"CBRT USD/TRY 买入价 {latest[0]['usd_buy']:.4f} "
-                    f"（{latest[0]['rate_date']} 公报，ForexBuying），本次新增 {inserted} 个交易日"
+        "fetch_url": CBRT_TODAY,
+        "official_page": C.CBRT_FX_OFFICIAL_PAGE,
+        "caliber": "CBRT ForexSelling (Döviz Satış / USD 卖出价)",
+        "message": (f"CBRT USD/TRY 卖出价 {latest[0]['usd_sell']:.4f} "
+                    f"（{latest[0]['rate_date']} 公报，ForexSelling），本次新增 {inserted} 个交易日"
                     if latest else "CBRT 汇率暂不可用"),
     }
     log_line("fx: " + result["message"])

@@ -10,7 +10,7 @@ Design goals:
   * Idempotent: re-running never duplicates; new versions update in place.
   * Failure-safe: a failed collection never deletes or overwrites good rows.
   * V4.0 daily rotation: the visible brief keeps exactly four items. At most
-    ONE real, newer, non-duplicate story is promoted per Istanbul calendar day;
+    ONE real, newer, non-duplicate story is promoted per Asia/Shanghai calendar day;
     it replaces the oldest item in the current brief and the other three stay
     untouched. If no qualifying story exists, the brief is left unchanged and
     the reason is recorded in the run log for the next scheduled retry.
@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 import config as C
 from app.db import db, get_setting, set_setting, utcnow_iso
 
-ISTANBUL = ZoneInfo("Europe/Istanbul")
+SHANGHAI = ZoneInfo("Asia/Shanghai")
 TRANSLATE_URL = "https://api.mymemory.translated.net/get"
 MAX_TRANSLATE_CHARS = 180
 
@@ -41,7 +41,7 @@ BRIEF_MAX_AGE_DAYS = 7
 # estate / capital markets / fund industry, exactly as requested.
 CAT_WEIGHT = {
     "macro": 3, "monetary": 3, "real_estate": 2,
-    "market": 2, "fund": 2, "general": 0,
+    "market": 2, "fund": 2, "regulation_business": 3, "general": 0,
 }
 # Keyword boosters for "importance".
 IMPORTANT_TERMS = [
@@ -69,7 +69,7 @@ def ensure_news_table() -> None:
             link            TEXT NOT NULL,
             body_original   TEXT,
             importance      INTEGER NOT NULL DEFAULT 0,
-            brief_date      TEXT,                   -- YYYY-MM-DD Istanbul; NULL = not selected
+            brief_date      TEXT,                   -- YYYY-MM-DD Asia/Shanghai; NULL = not selected
             raw_payload     TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_news_pub ON news_items(published DESC);
@@ -291,18 +291,44 @@ def _duplicate_against_brief(cand, active_rows: list) -> bool:
     return False
 
 
+# Breaking-news override: a genuinely major event may replace a low-value old
+# item even after the day's regular one-item update has already happened.
+MAJOR_TERMS = [
+    "faiz kararı", "politika faizi", "faiz indirim", "faiz artır",
+    "ppk", "para politikası kurulu", "merkez bankası", "央行", "利率决议",
+    "降息", "加息", "监管", "spk", "bddk", "resmi gazete",
+    "yönetmelik", "tebliğ", "konut kredisi", "gayrimenkul yatırım",
+    "düzenleme", "sermaye piyasası kurulu",
+]
+
+
+def _is_major(cand) -> bool:
+    title = ((cand["title_zh"] or "") + " " + (cand["title_original"] or "")).lower()
+    if any(term.lower() in title for term in MAJOR_TERMS):
+        return True
+    try:
+        return int(cand["importance"] or 0) >= 8
+    except (TypeError, ValueError):
+        return False
+
+
 def _select_daily_candidate(con, active_rows: list, today: str):
     """Pick ONE newer, real, translated, non-duplicate story.
 
     Returns (candidate_dict | None, reason). The candidate must be strictly
     newer (by source publication date) than the oldest visible item: replacing
     an item with an equally old or older story would not be an update.
+    Candidate freshness window: the last 24 hours (today and yesterday in
+    Asia/Shanghai, since source dates are date-granular); when that yields no
+    qualifying story the brief stays unchanged rather than padding with stale
+    or fabricated news.
     """
     if not active_rows:
         return None, "no_active_brief"
     oldest = active_rows[-1]
     oldest_pub = oldest["published"] or ""
     active_ids = [r["id"] for r in active_rows]
+    active_cats = {(r["category"] or "") for r in active_rows}
     marks = ",".join("?" for _ in active_ids)
     candidates = con.execute("""
         SELECT id, title_zh, title_original, category, category_label,
@@ -316,10 +342,22 @@ def _select_daily_candidate(con, active_rows: list, today: str):
           AND id NOT IN (%s)
         ORDER BY published DESC, importance DESC, fetched_at DESC, id
         LIMIT 300
-    """ % marks, (today, "-%d day" % BRIEF_MAX_AGE_DAYS, today,
-                  *active_ids)).fetchall()
+    """ % marks, (today, "-1 day", today, *active_ids)).fetchall()
     if not candidates:
         return None, "no_new_translated_news"
+
+    # Freshness first; within the same publication date prefer a direction not
+    # yet represented in the visible four-item brief (four-direction coverage).
+    candidates = sorted(
+        candidates,
+        key=lambda c: (
+            c["published"] or "",
+            0 if (c["category"] or "") not in active_cats else 1,
+            int(c["importance"] or 0),
+            c["fetched_at"] or "",
+        ),
+        reverse=True,
+    )
 
     saw_newer = False
     for cand in candidates:
@@ -336,7 +374,12 @@ def _select_daily_candidate(con, active_rows: list, today: str):
 
 
 def _apply_daily_rotation(con, today: str, report_state: str) -> dict:
-    """Promote at most one story per Istanbul day, replacing the oldest slot."""
+    """Promote one story per Asia/Shanghai day, replacing the oldest slot.
+
+    A genuinely major event (central-bank decision, SPK/BDDK rule, official
+    gazette regulation, major real-estate policy) may additionally replace a
+    low-value old item at any time of day.
+    """
     active = _get_active_brief(con, today, persist=True)
     active_ids = [r["id"] for r in active]
     base = {"action": "skipped_no_candidate", "added_id": None,
@@ -350,19 +393,21 @@ def _apply_daily_rotation(con, today: str, report_state: str) -> dict:
                     reason="news_sources_unavailable")
         return base
 
-    # Exactly one promotion per calendar day. Later cron cycles still collect
-    # and translate into the candidate pool, but do not churn the visible list.
     done = con.execute(
-        "SELECT 1 FROM news_runs WHERE brief_date=? AND brief_action='replaced' "
+        "SELECT 1 FROM news_runs WHERE brief_date=? "
+        "AND brief_action IN ('replaced','replaced_major') "
         "LIMIT 1", (today,)).fetchone()
-    if done:
-        base.update(action="skipped_already_updated",
-                    reason="one_update_per_day")
-        return base
 
     candidate, reason = _select_daily_candidate(con, active, today)
     if not candidate:
         base.update(action="skipped_no_candidate", reason=reason)
+        return base
+
+    if done and not _is_major(candidate):
+        # The day's one regular update already happened; only a major event
+        # is allowed to churn the visible list again.
+        base.update(action="skipped_already_updated",
+                    reason="one_update_per_day")
         return base
 
     oldest = active[-1]
@@ -374,10 +419,10 @@ def _apply_daily_rotation(con, today: str, report_state: str) -> dict:
                                    if r["id"] != oldest["id"]]
     set_setting(con, BRIEF_SETTING_KEY, json.dumps(new_ids))
     return {
-        "action": "replaced",
+        "action": "replaced_major" if done else "replaced",
         "added_id": candidate["id"],
         "removed_id": oldest["id"],
-        "reason": None,
+        "reason": "major_event" if done else None,
         "brief_ids": new_ids,
     }
 
@@ -451,7 +496,7 @@ def run_news_collection() -> dict:
                       item.get("body_original", ""), score, payload))
                 inserted += 1
 
-        today = datetime.now(ISTANBUL).date().isoformat()
+        today = datetime.now(SHANGHAI).date().isoformat()
         state = report.get("state", "unknown")
         rotation = _apply_daily_rotation(con, today, state)
         if errors and state == "ok":
@@ -528,7 +573,7 @@ def load_brief(limit: int = 4) -> dict:
     """
     ensure_news_table()
     with db() as con:
-        today = datetime.now(ISTANBUL).date().isoformat()
+        today = datetime.now(SHANGHAI).date().isoformat()
         rows = []
         raw = get_setting(con, BRIEF_SETTING_KEY)
         if raw:

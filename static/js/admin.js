@@ -28,6 +28,16 @@
     if (kind !== "err") setTimeout(function () { $("msgBox").innerHTML = ""; }, 4500);
   }
   function val(v) { return v === null || v === undefined ? "" : v; }
+  /* International display format: comma thousands, period decimal. Inputs
+     keep the raw numeric value; only the read-only display cells format. */
+  function numFmt(v, maxDigits) {
+    if (v === null || v === undefined || v === "") return "—";
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    return n.toLocaleString("en-US", {
+      maximumFractionDigits: maxDigits === undefined ? 6 : maxDigits
+    });
+  }
 
   /* V3.1: all system-facing times are Beijing time (UTC+8). */
   function cnTime(s) {
@@ -148,8 +158,9 @@
       var k = pair[0], locked = f.locks.indexOf(k) >= 0;
       var raw = val(f.data[k]);
       var type = k === "data_date" ? "date" : (k === "category_degree" ? "text" : "number");
+      var shown = (type === "number" && raw !== "") ? numFmt(raw) : (raw === "" ? "—" : raw);
       return '<tr><td>' + esc(labels[k] || k) + "</td>" +
-        '<td class="val num">' + (raw === "" ? "—" : esc(raw)) + "</td>" +
+        '<td class="val num">' + esc(shown) + "</td>" +
         '<td><input class="cell" data-field="' + k + '" data-original="' + esc(raw) +
           '" type="' + type + '"' + (type === "number" ? ' step="any"' : "") +
           ' value="' + esc(raw) + '"></td>' +
@@ -354,14 +365,14 @@
       var h = j.history;
       var snap = h.snapshots.map(function (r) {
         return "<tr><td>" + esc(r.fund_code) + "</td><td>" + esc(r.data_date) +
-          "</td><td class='val num'>" + (r.last_price === null ? "—" : esc(r.last_price)) +
-          "</td><td class='val num'>" + (r.total_value === null ? "—" : esc(r.total_value)) +
+          "</td><td class='val num'>" + esc(numFmt(r.last_price)) +
+          "</td><td class='val num'>" + esc(numFmt(r.total_value)) +
           "</td><td>" + esc(r.source) + "</td><td>" + esc(r.origin) +
           "</td><td>" + esc(cnTime(r.retrieved_at)) + "</td></tr>";
       }).join("");
       var nav = h.nav.slice(0, 120).map(function (r) {
         return "<tr><td>" + esc(r.fund_code) + "</td><td>" + esc(r.nav_date) +
-          "</td><td class='val num'>" + esc(r.nav_value) + "</td><td>" +
+          "</td><td class='val num'>" + esc(numFmt(r.nav_value)) + "</td><td>" +
           esc(r.source) + "</td><td>" + esc(r.origin) + "</td></tr>";
       }).join("");
       $("tabHistory").innerHTML =

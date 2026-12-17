@@ -215,7 +215,7 @@ def api_nav(code):
 
 @app.get("/api/fx")
 def api_fx():
-    """CBRT official USD/TRY buying rate (ForexBuying) — value + history."""
+    """CBRT official USD/TRY selling rate (ForexSelling) — value + history."""
     return ok({"fx": store.fx_series(request.args.get("period", "1m"))})
 
 

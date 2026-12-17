@@ -189,22 +189,23 @@ def module_status(con):
         "source": "TEFAS",
     }
 
-    # --- FX (CBRT ForexBuying) -------------------------------------------
+    # --- FX (CBRT ForexSelling) ------------------------------------------
     fx = con.execute(
         "SELECT rate_date, retrieved_at, source, source_url, usd_buy, usd_sell "
         "FROM fx_rates ORDER BY rate_date DESC LIMIT 1").fetchone()
     out["fx"] = {
         "last_success_at": fx["retrieved_at"] if fx else None,
         "data_date": fx["rate_date"] if fx else None,
-        "state": "ok" if (fx and fx["usd_buy"] is not None) else "unavailable",
-        "ok": bool(fx and fx["usd_buy"] is not None),
-        "error": None if (fx and fx["usd_buy"] is not None)
-                  else "CBRT 官方汇率尚未采集或买入价缺失",
-        "caliber": "ForexBuying",
+        "state": "ok" if (fx and fx["usd_sell"] is not None) else "unavailable",
+        "ok": bool(fx and fx["usd_sell"] is not None),
+        "error": None if (fx and fx["usd_sell"] is not None)
+                  else "CBRT 官方汇率尚未采集或卖出价缺失",
+        "caliber": C.CBRT_FX_CALIBER,
         "source": fx["source"] if fx else "CBRT",
-        "source_url": (fx["source_url"] if fx else None)
-                      or "https://www.tcmb.gov.tr/kurlar/kurlar_en.html",
-        "rate": fx["usd_buy"] if fx else None,
+        # User-clickable official query page (never the raw XML endpoint).
+        "source_url": C.CBRT_FX_OFFICIAL_PAGE,
+        "fetch_url": fx["source_url"] if fx else None,
+        "rate": fx["usd_sell"] if fx else None,
     }
 
     # --- news ------------------------------------------------------------
@@ -473,17 +474,18 @@ FX_PERIOD_DAYS = {"1m": 31, "3m": 92, "1y": 366}
 
 
 def fx_series(period="1m"):
-    """CBRT official USD/TRY BUYING rate (Döviz Alış / ForexBuying).
+    """CBRT official USD/TRY SELLING rate (Döviz Satış / ForexSelling).
 
-    Authoritative caliber is ``ForexBuying`` — never ForexSelling and never a
-    concatenated/misspelled field. ForexSelling remains stored only as a
-    secondary ``sell`` reference and is not the headline value.
+    Authoritative caliber is ``ForexSelling`` — never ForexBuying and never a
+    concatenated/misspelled field. ForexBuying remains stored only as a
+    secondary ``buy`` audit field and is not the headline value.
 
     The latest point is the most recent PUBLISHED bulletin, which may be older
     than the Beijing calendar date (weekend / Turkish public holiday). We keep
     that last valid official rate and always expose its real ``date`` plus the
     ``retrieved_at`` (last successful fetch) time, so a stale rate can never be
-    mistaken for today's.
+    mistaken for today's. ``source_url`` is the human-readable official query
+    page; the raw XML fetch endpoint is exposed separately as ``fetch_url``.
     """
     period = period if period in FX_PERIOD_DAYS else "1m"
     with db() as con:
@@ -496,12 +498,12 @@ def fx_series(period="1m"):
                 "latest": None, "empty_reason": "CBRT 官方汇率尚未采集"}
     latest, prev = rows[-1], (rows[-2] if len(rows) > 1 else None)
     change = None
-    if prev and prev["usd_buy"]:
-        change = (latest["usd_buy"] / prev["usd_buy"] - 1) * 100
+    if prev and prev["usd_sell"]:
+        change = (latest["usd_sell"] / prev["usd_sell"] - 1) * 100
     last_d = datetime.strptime(latest["rate_date"], "%Y-%m-%d").date()
     cutoff = last_d - timedelta(days=FX_PERIOD_DAYS[period])
-    pts = [{"date": r["rate_date"], "rate": r["usd_buy"]}
-           for r in rows if r["usd_buy"] is not None
+    pts = [{"date": r["rate_date"], "rate": r["usd_sell"]}
+           for r in rows if r["usd_sell"] is not None
            and datetime.strptime(r["rate_date"], "%Y-%m-%d").date() >= cutoff]
 
     def _ref(days):
@@ -511,39 +513,44 @@ def fx_series(period="1m"):
         return cand[-1] if cand else None
 
     def _chg(ref):
-        if not ref or not ref["usd_buy"]:
+        if not ref or not ref["usd_sell"]:
             return None
-        return (latest["usd_buy"] / ref["usd_buy"] - 1) * 100
+        return (latest["usd_sell"] / ref["usd_sell"] - 1) * 100
 
     r30, r365 = _ref(30), _ref(365)
     win = [r for r in rows
-           if r["usd_buy"] is not None
+           if r["usd_sell"] is not None
            and datetime.strptime(r["rate_date"], "%Y-%m-%d").date()
            >= last_d - timedelta(days=365)]
     return {
         "available": True, "period": period,
         "latest": {
             "date": latest["rate_date"],
-            "rate": latest["usd_buy"],          # authoritative: ForexBuying
-            "buy": latest["usd_buy"],
-            "sell": latest["usd_sell"],         # secondary reference only
+            "rate": latest["usd_sell"],         # authoritative: ForexSelling
+            "sell": latest["usd_sell"],
+            "buy": latest["usd_buy"],           # secondary audit reference only
             "bulletin_no": latest["bulletin_no"],
             "change_pct": change,
             "prev_date": prev["rate_date"] if prev else None,
-            "prev_rate": prev["usd_buy"] if prev else None,
-            "source": latest["source"], "source_url": latest["source_url"],
+            "prev_rate": prev["usd_sell"] if prev else None,
+            "source": latest["source"],
+            # Human-readable official page for the user's click.
+            "source_url": C.CBRT_FX_OFFICIAL_PAGE,
+            # Raw XML endpoint used by the backend collector.
+            "fetch_url": latest["source_url"],
             "retrieved_at": latest["retrieved_at"],
         },
         "stats": {
             "chg_30d": _chg(r30), "ref_30d": r30["rate_date"] if r30 else None,
             "chg_1y": _chg(r365), "ref_1y": r365["rate_date"] if r365 else None,
-            "low_1y": min((r["usd_buy"] for r in win), default=None),
-            "high_1y": max((r["usd_buy"] for r in win), default=None),
+            "low_1y": min((r["usd_sell"] for r in win), default=None),
+            "high_1y": max((r["usd_sell"] for r in win), default=None),
         },
         "points": pts, "count": len(pts),
         "coverage": {"first": rows[0]["rate_date"], "last": latest["rate_date"],
                      "total": len(rows)},
-        "caliber": "CBRT Döviz Alış / ForexBuying (USD 买入价)",
+        "caliber": "CBRT Döviz Satış / ForexSelling (USD 卖出价)",
+        "official_page": C.CBRT_FX_OFFICIAL_PAGE,
     }
 
 

@@ -77,6 +77,16 @@ TEFAS_API_BASE = "https://www.tefas.gov.tr/api/DB/"
 TEFAS_HOME = "https://www.tefas.gov.tr/"
 TEFAS_FUND_URL = "https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod={code}"
 KAP_HOME = "https://www.kap.org.tr/tr"
+
+# CBRT / TCMB official FX. The XML endpoints below are FETCH-ONLY (collector
+# input); the human-readable official query page is what users click. They are
+# deliberately separate constants so the two can never be confused.
+CBRT_FX_TODAY_XML = "https://www.tcmb.gov.tr/kurlar/today.xml"
+CBRT_FX_DAY_XML = "https://www.tcmb.gov.tr/kurlar/{yyyymm}/{ddmmyyyy}.xml"
+CBRT_FX_OFFICIAL_PAGE = "https://www.tcmb.gov.tr/kurlar/kurlar_tr.html"
+# Caliber: ForexSelling (Döviz Satış / FX SELLING rate) is the authoritative
+# USD/TRY value shown on the dashboard.
+CBRT_FX_CALIBER = "ForexSelling"
 ROTA_FUND_URL = "https://rotaportfoy.com.tr/tr/fon-dunyasi/gayrimenkul-yatirim-fonlari/raa/"
 ROTA_NAV_API = "https://www.rotaportfoy.com.tr/api/Fon/GetFundDataByDatePeriod"
 ATLAS_NAV_API = "https://www.atlasportfoy.com/fon-detay-data/"

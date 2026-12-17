@@ -63,11 +63,14 @@
   }
 
   /* ---------------------------------------------------------- formatting */
-  function trNum(v, digits) {
+  /* International number format everywhere: comma thousands separator,
+     period decimal separator (e.g. 36.983197 / 1,230.218263). All formatting
+     goes through this formatter — raw values are never string-replaced. */
+  function fmtNum(v, digits) {
     if (v === null || v === undefined || v === "") return "—";
     var n = Number(v);
     if (!isFinite(n)) return "—";
-    return n.toLocaleString("tr-TR", {
+    return n.toLocaleString("en-US", {
       minimumFractionDigits: digits, maximumFractionDigits: digits
     });
   }
@@ -75,13 +78,13 @@
     var s = String(v), i = s.indexOf(".");
     return i < 0 ? 2 : Math.min(8, Math.max(2, s.length - i - 1));
   }
-  function fmtPrice(v) { return trNum(v, priceDigits(v)); }
+  function fmtPrice(v) { return fmtNum(v, priceDigits(v)); }
   function fmtRet(v) {
     if (v === null || v === undefined || v === "") {
       return { text: "—", cls: "na", sub: "数据未披露" };
     }
     var n = Number(v);
-    var body = Math.abs(n).toFixed(4).replace(".", ",");
+    var body = Math.abs(n).toFixed(4);
     var sign = n > 0 ? "+" : (n < 0 ? "-" : "");
     var cls = n > 0 ? "pos" : (n < 0 ? "neg" : "flat");
     var sub = n > 0 ? "正收益 / Positive" : (n < 0 ? "负收益 / Negative" : "持平 / Flat");
@@ -96,7 +99,7 @@
     var p = String(s).slice(0, 10).split("-");
     return p.length === 3 ? p[0] + "." + p[1] + "." + p[2] : s;
   }
-  function fmtPct2(v) { return v === null || v === undefined ? "—" : trNum(v, 2) + "%"; }
+  function fmtPct2(v) { return v === null || v === undefined ? "—" : fmtNum(v, 2) + "%"; }
 
   /* Beijing time (UTC+8) — the ONLY date/time surface on the entire site.
      Computed in the browser, ticking once per second. */
@@ -160,14 +163,14 @@
     if (v === null || v === undefined) return "—";
     var n = Number(v);
     if (!isFinite(n)) return "—";
-    if (Math.abs(n) >= 1e9) return trNum(n / 1e9, 3) + " bn";
-    if (Math.abs(n) >= 1e6) return trNum(n / 1e6, 1) + " mn";
-    return trNum(n, 0);
+    if (Math.abs(n) >= 1e9) return fmtNum(n / 1e9, 3) + " bn";
+    if (Math.abs(n) >= 1e6) return fmtNum(n / 1e6, 1) + " mn";
+    return fmtNum(n, 0);
   }
   function pctPlain(v, digits) {
     if (v === null || v === undefined) return { text: "—", cls: "na" };
     var n = Number(v);
-    var body = Math.abs(n).toFixed(digits === undefined ? 2 : digits).replace(".", ",");
+    var body = Math.abs(n).toFixed(digits === undefined ? 2 : digits);
     return { text: (n > 0 ? "+" : n < 0 ? "-" : "") + body + "%",
              cls: n > 0 ? "pos" : n < 0 ? "neg" : "flat" };
   }
@@ -404,11 +407,13 @@
   // and its 1M/3M/1Y selector were intentionally dropped from this page; the
   // /api/fx endpoint and the stored series are untouched.
   function fxSourceLink(url) {
-    var srcUrl = url || "https://www.tcmb.gov.tr/kurlar/kurlar_en.html";
+    // User-facing link must open the official human-readable CBRT query page,
+    // never the raw XML endpoint used by the backend collector.
+    var srcUrl = url || "https://www.tcmb.gov.tr/kurlar/kurlar_tr.html";
     return '<a class="fx-src-link" href="' + esc(srcUrl) + '" ' +
       'target="_blank" rel="noopener noreferrer" ' +
-      'title="打开土耳其央行官方汇率页面">' +
-      'CBRT 外汇买入价（Döviz Alış） · ForexBuying ↗</a>';
+      'title="打开土耳其央行官方汇率查询页面">' +
+      'CBRT 外汇卖出价（Döviz Satış） · ForexSelling ↗</a>';
   }
 
   function renderFx(fx) {
@@ -422,20 +427,21 @@
       return;
     }
     var L = fx.latest;
-    $("fxRate").textContent = Number(L.rate).toFixed(4).replace(".", ",");
+    $("fxRate").textContent = Number(L.rate).toFixed(4);
     var c = pctPlain(L.change_pct, 2);
     var chg = $("fxChg");
     chg.textContent = (L.change_pct === null || L.change_pct === undefined) ? "—" : c.text;
     chg.className = "fx-chg num " + c.cls;
-    // Reader-facing surface: rate + official CBRT source link only.
-    // V3.9: date/update labels were removed at the user's request. The
-    // automatic fetch and its DB/API time records are untouched.
-    $("fxMeta").innerHTML = fxSourceLink(L.source_url);
+    // Show the real CBRT bulletin date so a weekend/holiday rate is never
+    // mistaken for today's. No fetch/update timestamp is displayed.
+    var dateTxt = L.date ? "汇率日期 " + fmtDate(L.date) : "";
+    $("fxMeta").innerHTML = (dateTxt ? '<span class="fx-date">' + esc(dateTxt) + '</span> · ' : '') +
+      fxSourceLink(L.source_url);
 
     var st = fx.stats || {};
     var statRows = [
       ["前一日", (L.prev_rate === null || L.prev_rate === undefined) ? "—"
-        : Number(L.prev_rate).toFixed(4).replace(".", ",")],
+        : Number(L.prev_rate).toFixed(4)],
       ["近 30 日", (st.chg_30d === null || st.chg_30d === undefined) ? "—"
         : pctPlain(st.chg_30d, 2).text],
       ["近 1 年", (st.chg_1y === null || st.chg_1y === undefined) ? "—"
@@ -687,9 +693,9 @@
   function infoValue(key, v, kind) {
     if (v === null || v === undefined || v === "") return "—";
     if (kind === "price") return fmtPrice(v);
-    if (kind === "int") return trNum(v, 0);
-    if (kind === "money") return trNum(v, 2);
-    if (kind === "share") return trNum(v, 2) + "%";
+    if (kind === "int") return fmtNum(v, 0);
+    if (kind === "money") return fmtNum(v, 2);
+    if (kind === "share") return fmtNum(v, 2) + "%";
     return esc(v);
   }
   var RET_FIELDS = [
@@ -933,7 +939,7 @@
       grid += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) +
         '" y2="' + y.toFixed(1) + '" stroke="#E7E4D9" stroke-width="1"/>';
       ticks += '<text x="' + (L - 10) + '" y="' + (y + 3.5).toFixed(1) +
-        '" text-anchor="end" fill="#9AA191" font-size="10">' + trNum(v, 2) + "</text>";
+        '" text-anchor="end" fill="#9AA191" font-size="10">' + fmtNum(v, 2) + "</text>";
     }
     var xlabels = "";
     [0, 0.25, 0.5, 0.75, 1].forEach(function (q) {

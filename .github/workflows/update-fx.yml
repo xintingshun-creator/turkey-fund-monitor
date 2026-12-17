@@ -1,0 +1,67 @@
+name: Update FX (CBRT ForexSelling)
+
+# Independent CBRT/TCMB FX task. Caliber: ForexSelling (Döviz Satış).
+# Beijing time = UTC+8:
+#   - 20:30-21:30 Beijing (12:30-13:30 UTC): check every 5 minutes for the new
+#     trading-day bulletin and publish immediately.
+#   - Other times: at least every 3 hours (00:00,03:00,...,21:00 UTC).
+# Weekends / Turkish holidays: no new bulletin exists, the last valid official
+# trading-day rate (with its real rate_date) is kept untouched.
+
+on:
+  schedule:
+    - cron: '0 0,3,6,9,12,15,18,21 * * *'
+    - cron: '30-55/5 12 * * *'
+    - cron: '0-30/5 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-write
+  cancel-in-progress: false
+
+jobs:
+  fx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Run CBRT FX collection task
+        run: python scripts/collect_fx.py 2>&1 | tee fx-report.txt
+
+      - name: Commit updated database
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- data/monitor.db; then
+            echo "No new CBRT bulletin; database unchanged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git add data/monitor.db
+            git commit -m "chore(data): refresh fx (ForexSelling)"
+            git push
+            echo "Database committed and pushed."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Vercel production deployment
+        if: steps.commit.outputs.changed == 'true'
+        run: |
+          if [ -z "${{ secrets.VERCEL_DEPLOY_HOOK }}" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK secret is missing; production would stay stale."
+            exit 7
+          fi
+          curl -sS -X POST -w "\nHTTP %{http_code}\n" "${{ secrets.VERCEL_DEPLOY_HOOK }}"
