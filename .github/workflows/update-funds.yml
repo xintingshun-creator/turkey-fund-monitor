@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -41,16 +43,31 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- data/monitor.db; then
-            echo "No new official fund data; database unchanged."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
+          changed=false
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+              echo "Remote advanced; rebasing task on latest database and re-running."
+              git reset --hard origin/main
+              python scripts/collect_funds.py
+            fi
+            if git diff --quiet -- data/monitor.db; then
+              echo "No new official data; database unchanged."
+              changed=false
+              break
+            fi
             git add data/monitor.db
             git commit -m "chore(data): refresh funds"
-            git push
-            echo "Database committed and pushed."
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+            if git push origin HEAD:main; then
+              echo "Database committed and pushed."
+              changed=true
+              break
+            fi
+            echo "Push raced another task; retrying on latest main."
+            git reset --hard origin/main
+            sleep 8
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Trigger Vercel production deployment
         if: steps.commit.outputs.changed == 'true'
