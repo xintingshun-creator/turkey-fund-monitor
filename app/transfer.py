@@ -1,4 +1,15 @@
-"""CSV / Excel import and export. Data and presentation stay fully separated."""
+"""CSV / Excel import and export. Data and presentation stay fully separated.
+
+V4.3:
+- multi-fund filters (``codes=RAA,NGC``) on every dataset;
+- business datasets are pivoted and human-readable (size / returns / investors);
+- normal Excel/ZIP exports contain ONLY the six fund business datasets
+  (internal audit tables remain in the database and API, never in the normal
+  download);
+- CSV import auto-detects fund code / data type / data date, validates every
+  row, de-duplicates identical rows and appends corrections without touching
+  any other date or fund.
+"""
 from __future__ import annotations
 
 import csv
@@ -8,7 +19,7 @@ from datetime import datetime
 
 import config as C
 from app.db import db, insert_allocations, insert_snapshot, utcnow_iso, write_field_meta
-from app.store import effective, list_funds, to_float
+from app.store import effective, fx_history, list_funds, to_float
 
 # V3.1: code / official registered name / management company / display alias and
 # the four official entry points are exported as separate columns.
@@ -32,6 +43,17 @@ SNAPSHOT_COLUMNS = [
 ]
 NAV_COLUMNS = ["fund_code", "nav_date", "nav_value", "source", "origin",
                "caliber", "retrieved_at"]
+SIZE_COLUMNS = ["fund_code", "data_date", "total_value", "shares", "source",
+                "source_label", "retrieved_at"]
+RETURNS_COLUMNS = ["fund_code", "data_date", "daily_return", "monthly_return",
+                   "ytd_return", "yearly_return", "source", "source_label",
+                   "retrieved_at"]
+INVESTORS_COLUMNS = ["fund_code", "data_date", "investors", "source",
+                     "source_label", "retrieved_at"]
+FX_COLUMNS = ["rate_date", "usd_try_buy", "usd_try_sell", "unit", "bulletin_no",
+              "source", "source_url", "caliber", "retrieved_at"]
+# Internal audit datasets (kept for the backend / archive API, never offered in
+# the normal download selector).
 META_COLUMNS = ["fund_code", "field_key", "source", "source_url",
                 "source_label", "data_date", "retrieved_at", "status", "note"]
 META_HISTORY_COLUMNS = [
@@ -58,6 +80,18 @@ UPDATE_RECORD_COLUMNS = [
     "status", "data_date", "source", "fields_collected", "fields_changed",
     "nav_points_added", "error", "message", "details",
 ]
+
+# The six user-facing fund business datasets, in display order.
+BUSINESS_SHEETS = [
+    ("current", "基金当前数据", CURRENT_COLUMNS, "01_current.csv"),
+    ("snapshots", "完整历史快照", SNAPSHOT_COLUMNS, "02_snapshots_full.csv"),
+    ("nav", "历史净值", NAV_COLUMNS, "03_nav_history.csv"),
+    ("size", "历史规模", SIZE_COLUMNS, "04_size_history.csv"),
+    ("returns", "收益率历史", RETURNS_COLUMNS, "05_returns_history.csv"),
+    ("investors", "投资者人数", INVESTORS_COLUMNS, "06_investors_history.csv"),
+]
+BUSINESS_KEYS = [b[0] for b in BUSINESS_SHEETS]
+FX_SHEET = ("fx", "汇率历史 (CBRT Buying)", FX_COLUMNS, "07_fx_history.csv")
 
 ALIASES = {
     "fund_code": "fund_code", "code": "fund_code", "基金代码": "fund_code",
@@ -87,26 +121,86 @@ ALIASES = {
     "nav_date": "nav_date", "净值日期": "nav_date",
     "nav_value": "nav_value", "单位净值历史": "nav_value", "历史净值": "nav_value",
     "field_key": "field_key", "字段": "field_key",
+    "field_label": "field_label",
+    "normalized_value": "normalized_value", "value": "normalized_value",
+    "数值": "normalized_value",
+    "text_value": "text_value",
     "source_url": "source_url", "来源网址": "source_url",
     "source_label": "source_label", "官网原始标签": "source_label",
     "retrieved_at": "retrieved_at", "采集时间": "retrieved_at",
     "status": "status", "采集状态": "status",
     "note": "note", "备注": "note",
+    "caliber": "caliber",
+    "usd_try_buy": "usd_try_buy", "rate_date": "rate_date",
 }
+
+
+def _norm_codes(f):
+    raw = f.get("codes")
+    if raw is None:
+        raw = f.get("code")
+    if isinstance(raw, (list, tuple, set)):
+        parts = list(raw)
+    else:
+        parts = str(raw or "").replace(";", ",").split(",")
+    out = []
+    for p in parts:
+        c = str(p).strip().upper()
+        if c and c not in out:
+            out.append(c)
+    return out
 
 
 def _norm_filters(filters=None):
     f = filters or {}
-    code = str(f.get("code") or "").strip().upper() or None
+    codes = _norm_codes(f)
+    # Merge a separately supplied single `code` as well.
+    single = str(f.get("code") or "").strip().upper()
+    if single and single not in codes:
+        codes.append(single)
     field = str(f.get("field") or "").strip() or None
     date_from = str(f.get("date_from") or "").strip()[:10] or None
     date_to = str(f.get("date_to") or "").strip()[:10] or None
     source = str(f.get("source") or "").strip() or None
     record_type = str(f.get("record_type") or "").strip() or None
     status = str(f.get("status") or "").strip() or None
-    return {"code": code, "field": field, "date_from": date_from,
+    return {"codes": codes, "field": field, "date_from": date_from,
             "date_to": date_to, "source": source, "record_type": record_type,
             "status": status}
+
+
+def _parse_datasets(raw):
+    """Parse a comma-separated / list dataset selection into a clean list."""
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, (list, tuple, set)):
+        parts = list(raw)
+    else:
+        parts = str(raw).replace(";", ",").split(",")
+    out = []
+    for p in parts:
+        k = str(p).strip().lower()
+        if not k:
+            continue
+        if k == "all":
+            return list(BUSINESS_KEYS)
+        if k in ("nav_history", "navhistory"):
+            k = "nav"
+        if k in ("sizes", "size_history"):
+            k = "size"
+        if k in ("returns_history", "return"):
+            k = "returns"
+        if k in ("investors_history", "investor"):
+            k = "investors"
+        if k in ("snapshot",):
+            k = "snapshots"
+        if k in DATASET_COLUMNS and k not in out:
+            out.append(k)
+    return out
+
+
+def _in(column, codes):
+    return column + " IN (" + ",".join(["?"] * len(codes)) + ")", list(codes)
 
 
 def _archive_label(field_key):
@@ -116,8 +210,9 @@ def _archive_label(field_key):
 
 def _archive_rows(con, flt, field_keys=None):
     w, p = ["1=1"], []
-    if flt["code"]:
-        w.append("h.fund_code=?"); p.append(flt["code"])
+    if flt["codes"]:
+        clause, params = _in("h.fund_code", flt["codes"])
+        w.append(clause); p.extend(params)
     if flt["field"]:
         w.append("h.field_key=?"); p.append(flt["field"])
     if field_keys:
@@ -139,10 +234,63 @@ def _archive_rows(con, flt, field_keys=None):
         "h.retrieved_at,h.version,h.record_type,h.is_current,h.status,h.changed,"
         "h.supersedes_id,h.origin,h.run_id,h.note,h.qc_flags "
         "FROM history_archive h WHERE " + " AND ".join(w) +
-        " ORDER BY h.fund_code, h.field_key, h.data_date, h.version, h.id", p)]
+        " ORDER BY h.fund_code, h.data_date, h.field_key, h.version, h.id", p)]
     for r in rows:
         r["field_label"] = _archive_label(r["field_key"])
     return rows
+
+
+def _pivot_archive(con, flt, field_keys):
+    """One clean row per fund + data_date from the CURRENT archive values.
+
+    Corrections remain stored in history_archive (is_current=0), so the normal
+    history view / export never shows duplicate dates for the same fund.
+    """
+    w, p = ["h.is_current=1"], []
+    w.append("h.field_key IN (" + ",".join(["?"] * len(field_keys)) + ")")
+    p.extend(field_keys)
+    if flt["codes"]:
+        clause, params = _in("h.fund_code", flt["codes"])
+        w.append(clause); p.extend(params)
+    if flt["field"]:
+        w.append("h.field_key=?"); p.append(flt["field"])
+    if flt["date_from"]:
+        w.append("h.data_date>=?"); p.append(flt["date_from"])
+    if flt["date_to"]:
+        w.append("h.data_date<=?"); p.append(flt["date_to"])
+    if flt["source"]:
+        w.append("h.source LIKE ?"); p.append("%" + flt["source"] + "%")
+    rows = [dict(r) for r in con.execute(
+        "SELECT h.fund_code,h.field_key,h.normalized_value,h.text_value,"
+        "h.data_date,h.source,h.source_label,h.retrieved_at,h.version,h.origin "
+        "FROM history_archive h WHERE " + " AND ".join(w) +
+        " ORDER BY h.fund_code,h.data_date,h.id", p)]
+    grouped = {}
+    for r in rows:
+        key = (r["fund_code"], r["data_date"])
+        grouped.setdefault(key, {})[r["field_key"]] = r
+    out = []
+    for (code, day), fields in grouped.items():
+        row = {"fund_code": code, "data_date": day}
+        first = None
+        for fk in field_keys:
+            item = fields.get(fk)
+            if not item:
+                continue
+            if first is None:
+                first = item
+            if fk in ("category_degree",):
+                row[fk] = item["text_value"]
+            else:
+                row[fk] = item["normalized_value"]
+        if first is None:
+            continue
+        row["source"] = first["source"]
+        row["source_label"] = first["source_label"]
+        row["retrieved_at"] = max((x["retrieved_at"] or "") for x in fields.values()) or None
+        out.append(row)
+    out.sort(key=lambda r: (r["fund_code"], r["data_date"]))
+    return out
 
 
 def _datasets(filters=None):
@@ -150,7 +298,7 @@ def _datasets(filters=None):
     with db() as con:
         current = []
         for f in list_funds(con, active_only=False):
-            if flt["code"] and f["code"] != flt["code"]:
+            if flt["codes"] and f["code"] not in flt["codes"]:
                 continue
             d, alloc, _, _ = effective(con, f)
             if not d:
@@ -166,8 +314,9 @@ def _datasets(filters=None):
             })
 
         w, p = ["1=1"], []
-        if flt["code"]:
-            w.append("f.code=?"); p.append(flt["code"])
+        if flt["codes"]:
+            clause, params = _in("f.code", flt["codes"])
+            w.append(clause); p.extend(params)
         if flt["date_from"]:
             w.append("s.data_date>=?"); p.append(flt["date_from"])
         if flt["date_to"]:
@@ -192,7 +341,7 @@ def _datasets(filters=None):
             "s.market_share,s.category_degree,s.daily_return,s.monthly_return,"
             "s.ytd_return,s.yearly_return,s.qc_flags "
             "FROM snapshots s JOIN funds f ON f.id=s.fund_id WHERE " +
-            " AND ".join(w) + " ORDER BY s.data_date, s.id", p)]
+            " AND ".join(w) + " ORDER BY f.code, s.data_date, s.id", p)]
         alloc_map = {}
         for a in con.execute(
             "SELECT snapshot_id,asset_class,percentage,color FROM allocations "
@@ -205,9 +354,10 @@ def _datasets(filters=None):
             s["allocation"] = json.dumps(alloc_map.get(sid, []), ensure_ascii=False)
             snaps.append(s)
 
-        w, p = ["1=1"], []
-        if flt["code"]:
-            w.append("f.code=?"); p.append(flt["code"])
+        w, p = ["COALESCE(n.caliber,'unit_nav')='unit_nav'"], []
+        if flt["codes"]:
+            clause, params = _in("f.code", flt["codes"])
+            w.append(clause); p.extend(params)
         if flt["date_from"]:
             w.append("n.nav_date>=?"); p.append(flt["date_from"])
         if flt["date_to"]:
@@ -220,8 +370,9 @@ def _datasets(filters=None):
             "WHERE " + " AND ".join(w) + " ORDER BY f.code,n.nav_date", p)]
 
         w, p = ["1=1"], []
-        if flt["code"]:
-            w.append("f.code=?"); p.append(flt["code"])
+        if flt["codes"]:
+            clause, params = _in("f.code", flt["codes"])
+            w.append(clause); p.extend(params)
         if flt["field"]:
             w.append("mh.field_key=?"); p.append(flt["field"])
         if flt["date_from"]:
@@ -240,8 +391,9 @@ def _datasets(filters=None):
             " ORDER BY fund_code,mh.field_key,mh.recorded_at,mh.id", p)]
 
         w, p = ["1=1"], []
-        if flt["code"]:
-            w.append("e.fund_code=?"); p.append(flt["code"])
+        if flt["codes"]:
+            clause, params = _in("e.fund_code", flt["codes"])
+            w.append(clause); p.extend(params)
         if flt["date_from"]:
             w.append("substr(e.attempt_at,1,10)>=?"); p.append(flt["date_from"])
         if flt["date_to"]:
@@ -269,11 +421,12 @@ def _datasets(filters=None):
             "WHERE " + " AND ".join(w) + " ORDER BY u.started_at, u.rowid", p)]
 
         archive = _archive_rows(con, flt)
-        size = _archive_rows(con, flt, ("total_value", "shares"))
-        returns = _archive_rows(con, flt, ("daily_return", "monthly_return",
-                                           "ytd_return", "yearly_return"))
-        investors = _archive_rows(con, flt, ("investors",))
+        size = _pivot_archive(con, flt, ("total_value", "shares"))
+        returns = _pivot_archive(con, flt, ("daily_return", "monthly_return",
+                                            "ytd_return", "yearly_return"))
+        investors = _pivot_archive(con, flt, ("investors",))
 
+    fx_rows = fx_history(flt["date_from"], flt["date_to"]) if "fx" in DATASET_COLUMNS else []
     update_records = []
     for r in runs:
         update_records.append({
@@ -299,18 +452,19 @@ def _datasets(filters=None):
                         reverse=True)
 
     return {
-        "current": current, "snapshots": snaps, "nav": navs, "archive": archive,
-        "size": size, "returns": returns, "investors": investors,
-        "fields": metas, "events": events, "runs": runs,
+        "current": current, "snapshots": snaps, "nav": navs, "size": size,
+        "returns": returns, "investors": investors, "fx": fx_rows,
+        "archive": archive, "fields": metas, "events": events, "runs": runs,
         "update_records": update_records,
     }
 
 
 DATASET_COLUMNS = {
     "current": CURRENT_COLUMNS, "snapshots": SNAPSHOT_COLUMNS, "nav": NAV_COLUMNS,
-    "archive": ARCHIVE_COLUMNS, "size": ARCHIVE_COLUMNS,
-    "returns": ARCHIVE_COLUMNS, "investors": ARCHIVE_COLUMNS,
-    "fields": META_HISTORY_COLUMNS, "events": EVENT_COLUMNS, "runs": RUN_COLUMNS,
+    "size": SIZE_COLUMNS, "returns": RETURNS_COLUMNS,
+    "investors": INVESTORS_COLUMNS, "fx": FX_COLUMNS,
+    "archive": ARCHIVE_COLUMNS, "fields": META_HISTORY_COLUMNS,
+    "events": EVENT_COLUMNS, "runs": RUN_COLUMNS,
     "update_records": UPDATE_RECORD_COLUMNS,
 }
 
@@ -332,35 +486,40 @@ def export_csv(dataset="current", filters=None):
     return _csv_text(data[dataset], DATASET_COLUMNS[dataset])
 
 
-def export_zip(filters=None):
-    """All datasets as separate CSV files inside one ZIP (complete archive)."""
+def _selected_sheets(datasets=None):
+    keys = _parse_datasets(datasets)
+    if keys is None:
+        keys = list(BUSINESS_KEYS)
+    allowed = {b[0]: b for b in BUSINESS_SHEETS}
+    allowed["fx"] = FX_SHEET
+    out = []
+    for k in keys:
+        if k in allowed:
+            out.append(allowed[k])
+    return out or [allowed[k] for k in BUSINESS_KEYS]
+
+
+def export_zip(filters=None, datasets=None):
+    """Business datasets as separate CSV files inside one ZIP.
+
+    Only the six fund business datasets (plus FX history when explicitly
+    selected) are included; internal audit tables are never exported here.
+    """
     import zipfile
     data = _datasets(filters)
-    order = [
-        ("01_current.csv", "current"),
-        ("02_nav_history.csv", "nav"),
-        ("03_size_history.csv", "size"),
-        ("04_returns_history.csv", "returns"),
-        ("05_investors_history.csv", "investors"),
-        ("06_snapshots_full.csv", "snapshots"),
-        ("07_field_provenance.csv", "fields"),
-        ("08_update_runs.csv", "update_records"),
-        ("09_collection_events.csv", "events"),
-        ("10_field_archive.csv", "archive"),
-    ]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, key in order:
-            zf.writestr(name, export_csv(key, filters).encode("utf-8"))
+        for key, _title, columns, filename in _selected_sheets(datasets):
+            zf.writestr(filename, _csv_text(data[key], columns).encode("utf-8"))
     return buf.getvalue()
 
 
-def export_xlsx(filters=None):
-    """Complete historical archive workbook — exactly 8 worksheets.
+def export_xlsx(filters=None, datasets=None):
+    """Business history workbook — only the six fund data sheets.
 
-    1 基金当前数据 · 2 历史净值 · 3 历史规模 · 4 收益率历史 ·
-    5 投资者人数 · 6 完整历史快照 · 7 字段来源记录 · 8 数据更新记录
-    Defaults to ALL history (no date limit); user filters are applied when given.
+    Sheets: 1 基金当前数据 · 2 完整历史快照 · 3 历史净值 · 4 历史规模 ·
+    5 收益率历史 · 6 投资者人数 (+ 汇率历史 when explicitly selected).
+    No internal audit/provenance/update-log sheets are included.
     Numeric cells are written as real numbers, never formatted strings.
     """
     try:
@@ -370,23 +529,13 @@ def export_xlsx(filters=None):
         raise RuntimeError("导出 Excel 需要 openpyxl：pip install -r requirements.txt") from exc
     data = _datasets(filters)
     wb = Workbook()
-    sheets = [
-        ("基金当前数据", CURRENT_COLUMNS, data["current"]),
-        ("历史净值", NAV_COLUMNS, data["nav"]),
-        ("历史规模", ARCHIVE_COLUMNS, data["size"]),
-        ("收益率历史", ARCHIVE_COLUMNS, data["returns"]),
-        ("投资者人数", ARCHIVE_COLUMNS, data["investors"]),
-        ("完整历史快照", SNAPSHOT_COLUMNS, data["snapshots"]),
-        ("字段来源记录", META_HISTORY_COLUMNS, data["fields"]),
-        ("数据更新记录", UPDATE_RECORD_COLUMNS, data["update_records"]),
-    ]
     wb.remove(wb.active)
-    for title, columns, rows in sheets:
+    for key, title, columns, _filename in _selected_sheets(datasets):
         ws = wb.create_sheet(title)
         ws.append(columns)
         for cell in ws[1]:
             cell.font = Font(bold=True)
-        for r in rows:
+        for r in data[key]:
             vals = []
             for c in columns:
                 v = r.get(c)
@@ -407,6 +556,7 @@ def export_xlsx(filters=None):
     return buf.getvalue()
 
 
+# ------------------------------------------------------------------ import --
 def _parse_upload(filename: str, raw: bytes):
     name = (filename or "").lower()
     if name.endswith((".xlsx", ".xlsm")):
@@ -432,25 +582,113 @@ def _normalise(row):
     return out
 
 
-def import_file(filename: str, raw: bytes, dataset: str = "current") -> dict:
+def _blank(v):
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def _valid_day(value, label="data_date"):
+    s = str(value or "").strip()[:10]
+    if not s:
+        raise ValueError("缺少 " + label + "（日期），不得用导入日期代替")
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(label + " 格式无效（需 YYYY-MM-DD）：" + repr(value))
+    return s
+
+
+def _detect_dataset(keys):
+    keys = set(keys)
+    if {"nav_date", "nav_value"} <= keys:
+        return "nav"
+    if "field_key" in keys and ({"normalized_value", "text_value", "raw_value"} & keys):
+        return "archive"
+    if "data_date" not in keys and "nav_date" not in keys:
+        return None
+    if "last_price" in keys:
+        return "current"
+    if ({"daily_return", "monthly_return", "ytd_return", "yearly_return"} & keys):
+        return "returns"
+    if "investors" in keys and not ({"total_value", "shares"} & keys):
+        return "investors"
+    if {"total_value", "shares"} & keys:
+        return "size"
+    if "data_date" in keys:
+        return "current"
+    return None
+
+
+def _same_num(a, b):
+    if a is None and b is None:
+        return True
+    if a is None or b is None:
+        return False
+    try:
+        return abs(float(a) - float(b)) <= max(1e-9, abs(float(b)) * 1e-12)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def _same_text(a, b):
+    return ("" if a is None else str(a)) == ("" if b is None else str(b))
+
+
+def _archive_current(con, fund_id, field_key, day):
+    return con.execute(
+        "SELECT * FROM history_archive WHERE fund_id=? AND field_key=? "
+        "AND data_date=? AND is_current=1 ORDER BY version DESC,id DESC LIMIT 1",
+        (fund_id, field_key, day)).fetchone()
+
+
+def import_file(filename: str, raw: bytes, dataset: str = "auto") -> dict:
+    """Import CSV/XLSX history rows with validation, de-duplication and audit.
+
+    Never touches rows for other funds or other dates. Identical rows are
+    skipped as duplicates; a changed value for the same fund+date is appended
+    as a new version (old version stays in history_archive).
+    """
     rows = _parse_upload(filename, raw)
     if not rows:
-        return {"imported": 0, "skipped": 0, "errors": ["文件为空或无法解析"]}
-    if dataset not in ("current", "nav", "fields"):
-        return {"imported": 0, "skipped": 0, "errors": ["不支持的数据集：" + dataset]}
+        return {"dataset": dataset, "total": 0, "imported": 0, "updated": 0,
+                "duplicates": 0, "failed": 0, "skipped": 0,
+                "errors": ["文件为空或无法解析"], "details": []}
 
-    imported, skipped, errors = 0, 0, []
+    norm_rows = [_normalise(r) for r in rows]
+    first_keys = set(norm_rows[0].keys()) if norm_rows else set()
+    ds = (dataset or "auto").strip().lower()
+    if ds in ("", "auto", "detect"):
+        ds = _detect_dataset(first_keys)
+    elif ds == "snapshots":
+        ds = "current"
+    if ds not in ("current", "nav", "size", "returns", "investors", "archive", "fields"):
+        return {"dataset": ds, "total": len(rows), "imported": 0, "updated": 0,
+                "duplicates": 0, "failed": len(rows), "skipped": len(rows),
+                "errors": ["无法识别数据类型：请提供基金代码、日期及数据类型字段"
+                           "（Current / Snapshots / NAV / Size / Returns / Investors）"],
+                "details": []}
+
+    imported = updated = duplicates = failed = 0
+    errors, details = [], []
+
+    def note(idx, code, day, status, message):
+        if len(details) < 300:
+            details.append({"row": idx, "fund_code": code, "data_date": day,
+                            "status": status, "message": message})
+
     with db() as con:
-        for idx, raw_row in enumerate(rows, start=2):
-            r = _normalise(raw_row)
+        for idx, r in enumerate(norm_rows, start=2):
             code = str(r.get("fund_code") or "").strip().upper()
-            fund = con.execute("SELECT * FROM funds WHERE code=?", (code,)).fetchone()
-            if not fund:
-                skipped += 1
-                errors.append(f"第 {idx} 行：未知基金代码 {code!r}")
-                continue
+            day = None
             try:
-                if dataset == "fields":
+                if not code:
+                    raise ValueError("缺少基金代码 fund_code")
+                fund = con.execute("SELECT * FROM funds WHERE code=?", (code,)).fetchone()
+                if not fund:
+                    raise ValueError("未知基金代码 " + repr(code))
+                fund = dict(fund)
+                now = utcnow_iso()
+
+                if ds == "fields":
                     key = str(r.get("field_key") or "").strip()
                     if not key or key not in (C.ALL_DATA_FIELDS + ["nav"]):
                         raise ValueError("field_key 缺失或不是可识别字段")
@@ -463,97 +701,262 @@ def import_file(filename: str, raw: bytes, dataset: str = "current") -> dict:
                             "status": str(r.get("status") or "import").strip(),
                             "note": str(r.get("note") or "").strip(),
                         }
-                    }, utcnow_iso())
+                    }, now)
                     imported += 1
+                    note(idx, code, r.get("data_date"), "imported", "来源记录已写入")
                     continue
 
-                if dataset == "nav":
-                    day = str(r.get("nav_date") or "").strip()[:10]
-                    val = to_float(r.get("nav_value"))
-                    if not day or val is None:
-                        raise ValueError("nav_date / nav_value 缺失")
-                    datetime.strptime(day, "%Y-%m-%d")
-                    src = str(r.get("source") or "import").strip()
+                if ds == "nav":
+                    day = _valid_day(r.get("nav_date") or r.get("data_date"), "nav_date")
+                    raw_val = r.get("nav_value")
+                    val = to_float(raw_val)
+                    if val is None or val <= 0:
+                        raise ValueError("nav_value 缺失或无效：" + repr(raw_val))
+                    src = str(r.get("source") or "import").strip() or "import"
                     low = src.lower()
-                    fund_nav_source = (fund["nav_source"] or "").lower()
-                    if "rota" in low and fund_nav_source != "rota":
-                        raise ValueError(
-                            "source 为 Rota Portfoy 的历史净值只能归属 RAA，"
-                            "不得挂到其他基金名下")
-                    if "tefas" in low and fund_nav_source != "tefas":
-                        raise ValueError(
-                            "source 为 TEFAS 的历史净值不得归属 RAA；"
-                            "RAA 历史净值按 Rota 官网单独记录")
-                    cur = con.execute(
-                        "INSERT OR IGNORE INTO nav_history(fund_id,nav_date,nav_value,"
-                        "source,origin,retrieved_at) VALUES(?,?,?,?,?,?)",
-                        (fund["id"], day, val, src, "import", utcnow_iso()),
-                    )
-                    imported += cur.rowcount
-                    if cur.rowcount == 0:
-                        skipped += 1
+                    # Guard against cross-fund confusion: a manager-specific
+                    # source label may only be imported for that manager's own
+                    # fund(s). TEFAS is a shared official source for all funds.
+                    mgr_hints = {
+                        "RAA": ("rota",), "NGC": ("anatolia",),
+                        "BRE": ("atlas",), "SSR": ("astra", "qinvest"),
+                        "GF2": ("one portf",), "YG7": ("24 portf",),
+                        "NH2": ("neo portf",), "FT1": ("ft portf",),
+                        "NUZ": ("ft portf",),
+                    }
+                    own = mgr_hints.get(code, ())
+                    for other, hints in mgr_hints.items():
+                        if other == code:
+                            continue
+                        if any(h in low for h in hints) and not any(h in low for h in own):
+                            raise ValueError(
+                                "source 为 " + src + " 的历史净值不能归属 " + code +
+                                "（该来源属于 " + other + "）")
+                    existing = con.execute(
+                        "SELECT * FROM nav_history WHERE fund_id=? AND nav_date=?",
+                        (fund["id"], day)).fetchone()
+                    if existing:
+                        if _same_num(existing["nav_value"], val):
+                            duplicates += 1
+                            note(idx, code, day, "duplicate",
+                                 "同日同值已存在，跳过重复导入")
+                            continue
+                        con.execute(
+                            "UPDATE nav_history SET nav_value=?,source=?,origin=?,"
+                            "retrieved_at=? WHERE id=?",
+                            (val, src, "import", now, existing["id"]))
+                        from app.archive import archive_nav_point
+                        archive_nav_point(
+                            con, fund, nav_date=day, nav_value=val, source=src,
+                            retrieved_at=now, origin="import", caliber="unit_nav",
+                            raw_value=str(raw_val))
+                        updated += 1
+                        note(idx, code, day, "updated", "同日净值已更新并保留旧版本")
+                        continue
+                    con.execute(
+                        "INSERT INTO nav_history(fund_id,nav_date,nav_value,source,"
+                        "origin,caliber,retrieved_at) VALUES(?,?,?,?,?,?,?)",
+                        (fund["id"], day, val, src, "import", "unit_nav", now))
+                    from app.archive import archive_nav_point
+                    archive_nav_point(
+                        con, fund, nav_date=day, nav_value=val, source=src,
+                        retrieved_at=now, origin="import", caliber="unit_nav",
+                        raw_value=str(raw_val))
+                    imported += 1
+                    note(idx, code, day, "imported", "历史净值已导入")
                     continue
 
-                values = {}
-                for key in C.NUMERIC_FIELDS + C.TEXT_FIELDS:
-                    if key in r:
-                        values[key] = to_float(r[key]) if key in C.NUMERIC_FIELDS else (
-                            str(r[key]).strip() or None)
-                # Identity columns in the editable workbook are real edits, not
-                # metadata: keep them in sync so a user can rename / reorder a
-                # fund straight from Excel without opening the admin form.
-                now = utcnow_iso()
-                new_name = str(r.get("fund_name") or "").strip()
-                if new_name:
-                    con.execute("UPDATE funds SET name=?,updated_at=? WHERE id=?",
-                                (new_name, now, fund["id"]))
-                # A short display alias never overwrites the registered name.
-                for col in IDENTITY_COLUMNS:
-                    if col not in r or r[col] is None:
+                if ds == "archive":
+                    day = _valid_day(r.get("data_date") or r.get("nav_date"), "data_date")
+                    key = str(r.get("field_key") or "").strip()
+                    if not key or key not in C.ALL_DATA_FIELDS:
+                        raise ValueError("field_key 缺失或不是可识别字段：" + repr(key))
+                    if key == "data_date":
+                        raise ValueError("field_key=data_date 无需单独导入")
+                    raw_v = r.get("normalized_value")
+                    if _blank(raw_v):
+                        raw_v = r.get("raw_value")
+                    if _blank(raw_v):
+                        raw_v = r.get("text_value")
+                    if _blank(raw_v):
+                        raise ValueError("字段 " + key + " 缺少数值")
+                    is_text = key in ("category_degree",)
+                    if is_text:
+                        val = str(raw_v).strip()
+                        norm = None
+                    else:
+                        norm = to_float(raw_v)
+                        if norm is None:
+                            raise ValueError("字段 " + key + " 不是有效数字：" + repr(raw_v))
+                        val = norm
+                    prev = _archive_current(con, fund["id"], key, day)
+                    if prev and (_same_text(prev["text_value"], val) if is_text
+                                 else _same_num(prev["normalized_value"], norm)):
+                        duplicates += 1
+                        note(idx, code, day, "duplicate",
+                             "字段 " + key + " 同日同值已存在，跳过")
                         continue
-                    text = str(r[col]).strip()
-                    if not text:
-                        continue
-                    con.execute(f"UPDATE funds SET {col}=?,updated_at=? WHERE id=?",
-                                (text, now, fund["id"]))
-                if str(r.get("official_name") or "").strip():
-                    con.execute("UPDATE funds SET name=?,updated_at=? WHERE id=?",
-                                (str(r["official_name"]).strip(), now, fund["id"]))
-                new_order = to_float(r.get("display_order"))
-                if new_order is not None:
-                    con.execute("UPDATE funds SET display_order=?,updated_at=? WHERE id=?",
-                                (int(new_order), now, fund["id"]))
+                    from app.archive import record_field
+                    record_field(
+                        con, fund_id=fund["id"], fund_code=fund["code"],
+                        field_key=key, normalized_value=norm,
+                        text_value=val if is_text else None,
+                        raw_value=str(raw_v), unit=r.get("unit"),
+                        data_date=day,
+                        source=str(r.get("source") or "import").strip() or "import",
+                        source_label=(str(r.get("source_label") or "").strip() or None),
+                        caliber=(str(r.get("caliber") or "").strip() or None),
+                        retrieved_at=now, origin="import", recheck=False,
+                        note="文件导入")
+                    if prev:
+                        updated += 1
+                        note(idx, code, day, "updated", "字段 " + key + " 已更新并保留旧版本")
+                    else:
+                        imported += 1
+                        note(idx, code, day, "imported", "字段 " + key + " 已导入")
+                    continue
 
-                day = str(r.get("data_date") or "").strip()[:10]
-                if not day:
-                    # Never substitute the import date for the fund's valuation
-                    # date: that would mislabel the age of the data.
-                    raise ValueError(
-                        "缺少 data_date（基金估值日期），不得用导入日期代替；"
-                        "请在文件中明确填写 YYYY-MM-DD")
-                datetime.strptime(day, "%Y-%m-%d")
-                alloc = []
-                if r.get("allocation"):
-                    parsed = json.loads(str(r["allocation"]))
-                    alloc = [{"asset_class": a["asset_class"],
-                              "percentage": float(a["percentage"]),
-                              "color": a.get("color") or C.ASSET_COLORS.get(
-                                  a["asset_class"], C.FALLBACK_COLORS[0])}
-                             for a in parsed]
+                # ---- size / returns / investors / current(snapshot) ----
+                if ds == "size":
+                    fields = ("total_value", "shares")
+                elif ds == "returns":
+                    fields = ("daily_return", "monthly_return", "ytd_return",
+                              "yearly_return")
+                elif ds == "investors":
+                    fields = ("investors",)
+                else:
+                    fields = tuple(C.NUMERIC_FIELDS) + ("category_degree",)
+
+                day = _valid_day(r.get("data_date"), "data_date")
+
+                if ds in ("size", "returns", "investors"):
+                    provided = {}
+                    for k in fields:
+                        if k not in r or _blank(r[k]):
+                            continue
+                        v = to_float(r[k])
+                        if v is None:
+                            raise ValueError("字段 " + k + " 不是有效数字：" + repr(r[k]))
+                        provided[k] = v
+                    if not provided:
+                        raise ValueError("该行没有可导入的 " + ds + " 字段")
+                    any_imported = any_updated = False
+                    for k, v in provided.items():
+                        prev = _archive_current(con, fund["id"], k, day)
+                        if prev and _same_num(prev["normalized_value"], v):
+                            continue
+                        from app.archive import record_field
+                        record_field(
+                            con, fund_id=fund["id"], fund_code=fund["code"],
+                            field_key=k, normalized_value=v, text_value=None,
+                            raw_value=str(r.get(k)), unit=None, data_date=day,
+                            source=str(r.get("source") or "import").strip() or "import",
+                            source_label=(str(r.get("source_label") or "").strip() or None),
+                            retrieved_at=now, origin="import", recheck=False,
+                            note="文件导入")
+                        if prev:
+                            any_updated = True
+                        else:
+                            any_imported = True
+                    if any_imported:
+                        imported += 1
+                    if any_updated:
+                        updated += 1
+                    if not any_imported and not any_updated:
+                        duplicates += 1
+                        note(idx, code, day, "duplicate",
+                             "同日同值已存在，跳过重复导入")
+                    else:
+                        note(idx, code, day,
+                             "updated" if any_updated and not any_imported else "imported",
+                             "已写入 " + ", ".join(sorted(provided)))
+                    continue
+
+                # current / snapshots
+                values = {}
+                for k in C.NUMERIC_FIELDS:
+                    if k not in r or _blank(r[k]):
+                        continue
+                    v = to_float(r[k])
+                    if v is None:
+                        raise ValueError("字段 " + k + " 不是有效数字：" + repr(r[k]))
+                    values[k] = v
+                for k in ("category_degree",):
+                    if k in r and not _blank(r[k]):
+                        values[k] = str(r[k]).strip()
+                if not values:
+                    raise ValueError("缺少可导入的数据字段（如 last_price / total_value）")
+                values["data_date"] = day
+                alloc = None
+                if not _blank(r.get("allocation")):
+                    try:
+                        parsed = json.loads(str(r["allocation"]))
+                        alloc = [{"asset_class": a["asset_class"],
+                                  "percentage": float(a["percentage"]),
+                                  "color": a.get("color") or C.ASSET_COLORS.get(
+                                      a["asset_class"], C.FALLBACK_COLORS[0])}
+                                 for a in parsed]
+                    except Exception as exc:          # noqa: BLE001
+                        raise ValueError("allocation 格式无效：" + str(exc))
+
+                existing = con.execute(
+                    "SELECT * FROM snapshots WHERE fund_id=? AND data_date=? "
+                    "AND COALESCE(is_current,1)=1 ORDER BY version DESC,id DESC LIMIT 1",
+                    (fund["id"], day)).fetchone()
+                if existing:
+                    same = True
+                    for k, v in values.items():
+                        if k == "data_date":
+                            continue
+                        if k == "category_degree":
+                            if not _same_text(existing[k], v):
+                                same = False
+                        elif not _same_num(existing[k], v):
+                            same = False
+                    if same and alloc is None:
+                        duplicates += 1
+                        note(idx, code, day, "duplicate",
+                             "同基金同日同值已存在，跳过重复导入")
+                        continue
+                    merged = {k: existing[k] for k in C.NUMERIC_FIELDS}
+                    merged["category_degree"] = existing["category_degree"]
+                    merged.update(values)
+                    sid = insert_snapshot(
+                        con, fund["id"], merged, data_date=day,
+                        source=str(r.get("source") or "import").strip() or "import",
+                        origin="import", retrieved_at=now)
+                    if alloc is not None:
+                        insert_allocations(con, sid, alloc)
+                    from app.archive import archive_snapshot
+                    archive_snapshot(
+                        con, fund, merged, {}, alloc or [], data_date=day,
+                        source=str(r.get("source") or "import").strip() or "import",
+                        retrieved_at=now, origin="import", recheck=False)
+                    updated += 1
+                    note(idx, code, day, "updated",
+                         "同基金同日数据已更新为修正版本，旧版本保留")
+                    continue
+
+                src = str(r.get("source") or "import").strip() or "import"
                 sid = insert_snapshot(
-                    con, fund["id"], values, data_date=day,
-                    source=str(r.get("source") or "import"), origin="import",
-                    retrieved_at=utcnow_iso(),
-                )
-                insert_allocations(con, sid, alloc)
+                    con, fund["id"], values, data_date=day, source=src,
+                    origin="import", retrieved_at=now)
+                if alloc:
+                    insert_allocations(con, sid, alloc)
                 from app.archive import archive_snapshot
                 archive_snapshot(
-                    con, fund, values, {}, alloc, data_date=day,
-                    source=str(r.get("source") or "import"),
-                    retrieved_at=utcnow_iso(), origin="import", recheck=False,
-                )
+                    con, fund, values, {}, alloc or [], data_date=day,
+                    source=src, retrieved_at=now, origin="import", recheck=False)
                 imported += 1
+                note(idx, code, day, "imported", "基金快照已导入")
             except Exception as exc:                 # noqa: BLE001
-                skipped += 1
-                errors.append(f"第 {idx} 行：{type(exc).__name__}: {exc}")
-    return {"imported": imported, "skipped": skipped, "errors": errors[:25]}
+                failed += 1
+                message = f"第 {idx} 行：{exc}"
+                if len(errors) < 100:
+                    errors.append(message)
+                note(idx, code or "—", day or "—", "failed", str(exc))
+
+    skipped = duplicates + failed
+    return {"dataset": ds, "total": len(rows), "imported": imported,
+            "updated": updated, "duplicates": duplicates, "failed": failed,
+            "skipped": skipped, "errors": errors[:100], "details": details}

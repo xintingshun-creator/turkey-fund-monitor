@@ -1,6 +1,6 @@
 """Independent scheduled task: CBRT (TCMB) official FX update ONLY.
 
-Caliber: ForexSelling (Döviz Satış / USD selling rate). Fetch endpoints are the
+Caliber: ForexBuying (Döviz Alış / USD buying rate). Fetch endpoints are the
 CBRT XML bulletins; the user-clickable official page is separate config.
 
     python scripts/collect_fx.py
@@ -64,19 +64,19 @@ def main() -> int:
         db_state = {"error": f"{type(exc).__name__}: {exc}"}
 
     latest = _latest_fx()
-    sell = latest.get("usd_sell")
-    valid = bool(latest.get("rate_date") and sell is not None
-                 and 0 < float(sell) < 10000)
+    buy = latest.get("usd_buy")
+    valid = bool(latest.get("rate_date") and buy is not None
+                 and 0 < float(buy) < 10000)
 
     report = {
         "task": "fx",
-        "caliber": "ForexSelling",
+        "caliber": "ForexBuying",
         "ok": bool(result.get("ok")) and valid,
         "today_fetch_ok": bool(result.get("today_fetch_ok")),
         "inserted": result.get("inserted"),
         "latest_date": latest.get("rate_date"),
-        "latest_usd_sell": sell,
-        "latest_usd_buy": latest.get("usd_buy"),
+        "latest_usd_buy": buy,
+        "latest_usd_sell": latest.get("usd_sell"),
         "bulletin_no": latest.get("bulletin_no"),
         "fetch_url": C.CBRT_FX_TODAY_XML,
         "official_page": C.CBRT_FX_OFFICIAL_PAGE,
@@ -88,7 +88,7 @@ def main() -> int:
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
     if not valid:
-        print("ERROR: no valid CBRT ForexSelling rate in database", file=sys.stderr)
+        print("ERROR: no valid CBRT ForexBuying rate in database", file=sys.stderr)
         return 3
     if not result.get("today_fetch_ok"):
         print("ERROR: CBRT bulletin unreachable after retries; kept last-good rate",

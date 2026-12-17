@@ -1,6 +1,6 @@
-name: Update FX (CBRT ForexSelling)
+name: Update FX (CBRT ForexBuying)
 
-# Independent CBRT/TCMB FX task. Caliber: ForexSelling (Döviz Satış).
+# Independent CBRT/TCMB FX task. Caliber: ForexBuying (Döviz Alış).
 # Beijing time = UTC+8:
 #   - 20:30-21:30 Beijing (12:30-13:30 UTC): check every 5 minutes for the new
 #     trading-day bulletin and publish immediately.
@@ -62,7 +62,7 @@ jobs:
               break
             fi
             git add data/monitor.db
-            git commit -m "chore(data): refresh fx (ForexSelling)"
+            git commit -m "chore(data): refresh fx (ForexBuying)"
             if git push origin HEAD:main; then
               echo "Database committed and pushed."
               changed=true

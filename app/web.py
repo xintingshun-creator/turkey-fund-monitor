@@ -176,7 +176,7 @@ def api_health():
                             "news_items", "news_runs", "history_archive",
                             "field_meta_history", "collection_events")}
     return ok({
-        "service": C.BRAND + " V4.2",
+        "service": C.BRAND + " V4.3",
         "checked_at": datetime.now(ZoneInfo(C.TIMEZONE)).isoformat(timespec="seconds"),
         "timezone": C.TIMEZONE,
         "database": str(C.DB_PATH),
@@ -216,7 +216,7 @@ def api_nav(code):
 
 @app.get("/api/fx")
 def api_fx():
-    """CBRT official USD/TRY selling rate (ForexSelling) — value + history."""
+    """CBRT official USD/TRY buying rate (ForexBuying) — value + history."""
     return ok({"fx": store.fx_series(request.args.get("period", "1m"))})
 
 
@@ -300,6 +300,7 @@ def api_history():
         limit = int(a.get("limit", 0) or 0)
         data = store.history(
             code=a.get("code") or None,
+            codes=a.get("codes") or a.getlist("code") or None,
             limit=limit or 300,
             field=a.get("field") or None,
             date_from=a.get("date_from") or None,
@@ -314,6 +315,35 @@ def api_history():
             exclude_recheck=a.get("exclude_recheck") in ("1", "true", "yes"),
         )
         return ok({"history": data})
+    except Exception as exc:                        # noqa: BLE001
+        return fail(exc, 400)
+
+
+@app.get("/api/admin/history/records")
+def api_history_records():
+    """Direct history table: multi-fund, data type, date range, sort, page.
+
+    Params: codes (RAA,NGC or repeated code), data_type (snapshots|nav|size|
+    returns|investors), date_from, date_to, order=desc|asc, sort=date|fund,
+    page, page_size (0 = all), source.
+    """
+    a = request.args
+    try:
+        codes = a.get("codes") or a.getlist("code") or None
+        ps = a.get("page_size")
+        page_size = int(ps) if ps not in (None, "") else 50
+        data = store.history_records(
+            codes=codes,
+            data_type=a.get("data_type") or a.get("dataset") or "snapshots",
+            date_from=a.get("date_from") or None,
+            date_to=a.get("date_to") or None,
+            order=a.get("order") or "desc",
+            sort=a.get("sort") or "date",
+            page=int(a.get("page", 1) or 1),
+            page_size=page_size,
+            source=a.get("source") or None,
+        )
+        return ok({"records": data})
     except Exception as exc:                        # noqa: BLE001
         return fail(exc, 400)
 
@@ -356,7 +386,7 @@ def api_import():
         if not upload:
             raise ValueError("未收到文件")
         result = transfer.import_file(upload.filename, upload.read(),
-                                      request.form.get("dataset", "current"))
+                                      request.form.get("dataset", "auto"))
         return ok({"result": result})
     except Exception as exc:                        # noqa: BLE001
         return fail(exc)
@@ -372,20 +402,24 @@ def api_export():
     """
     fmt = (request.args.get("format") or "csv").lower()
     dataset = request.args.get("dataset", "current")
+    datasets = request.args.get("datasets")
     filters = {k: request.args.get(k) or None for k in
-               ("code", "field", "date_from", "date_to", "source",
+               ("code", "codes", "field", "date_from", "date_to", "source",
                 "record_type", "status")}
+    if request.args.get("code"):
+        filters["codes"] = ",".join(request.args.getlist("code"))
     stamp = utcnow_iso()[:10]
+    tag = "selected" if datasets else "all"
     try:
         if fmt in ("xlsx", "excel"):
-            payload = transfer.export_xlsx(filters)
+            payload = transfer.export_xlsx(filters, datasets)
             return send_file(io.BytesIO(payload), as_attachment=True,
-                             download_name=f"fund-monitor-archive-{stamp}.xlsx",
+                             download_name=f"fund-monitor-data-{stamp}.xlsx",
                              mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if fmt in ("zip", "all"):
-            payload = transfer.export_zip(filters)
+            payload = transfer.export_zip(filters, datasets)
             return send_file(io.BytesIO(payload), as_attachment=True,
-                             download_name=f"fund-monitor-archive-{stamp}.zip",
+                             download_name=f"fund-monitor-data-{stamp}.zip",
                              mimetype="application/zip")
         text = transfer.export_csv(dataset, filters)
         return Response(text, mimetype="text/csv; charset=utf-8",
@@ -398,6 +432,11 @@ def api_export():
 @app.get("/api/admin/template")
 def api_template():
     """CSV template = current real data with the exact import header."""
-    text = transfer.export_csv("current")
+    filters = {}
+    if request.args.get("codes"):
+        filters["codes"] = request.args.get("codes")
+    elif request.args.get("code"):
+        filters["codes"] = ",".join(request.args.getlist("code"))
+    text = transfer.export_csv("current", filters)
     return Response(text, mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="import-template.csv"'})

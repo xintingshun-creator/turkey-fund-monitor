@@ -1,12 +1,45 @@
-/* Turkey Fund Monitor V3.1 — Data Management page.
+/* Turkey Fund Monitor V4.3 — Data Management page.
    All edits go through the API into SQLite. Identity columns (code / official
    name / management company / display alias / official links) are kept
-   separate from the collected numeric fields. */
+   separate from the collected numeric fields.
+   V4.3: history tab = query + table + export + import in one place; export
+   only contains the six business fund datasets; import validates/dedupes. */
 (function () {
   "use strict";
 
   var state = null, currentCode = null, activeTab = "edit";
   var $ = function (id) { return document.getElementById(id); };
+
+  /* History query state (multi-fund, business data type, date range). */
+  var histFilter = {
+    codes: [], data_type: "snapshots", date_from: "", date_to: "",
+    sort_order: "date_desc", page: 1, page_size: 50, touched: false
+  };
+  /* Export state: default = current fund + all six business datasets. */
+  var exportSel = {
+    codes: [], initialized: false, touched: false,
+    datasets: { current: true, snapshots: true, nav: true, size: true,
+                returns: true, investors: true },
+    date_from: "", date_to: ""
+  };
+  var lastImportResult = null;
+
+  var DATASET_LABELS = {
+    current: "当前基金数据 Current",
+    snapshots: "完整历史快照 Snapshots",
+    nav: "历史净值 NAV History",
+    size: "历史规模 Size History",
+    returns: "历史收益率 Returns History",
+    investors: "历史投资者人数 Investors History"
+  };
+  var DATASET_ORDER = ["current", "snapshots", "nav", "size", "returns", "investors"];
+  var TYPE_LABELS = {
+    snapshots: "每日基金数据快照 Snapshots",
+    nav: "历史净值 NAV History",
+    size: "历史规模 Size History",
+    returns: "历史收益率 Returns History",
+    investors: "历史投资者人数 Investors History"
+  };
 
   function esc(s) {
     return String(s === null || s === undefined ? "" : s)
@@ -49,15 +82,6 @@
       }).format(new Date(s)).replace(/\//g, ".") + " CST";
     } catch (e) { return String(s); }
   }
-  function cnToday() {
-    try {
-      var p = new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit"
-      }).formatToParts(new Date());
-      var g = {}; p.forEach(function (x) { g[x.type] = x.value; });
-      return g.year + "." + g.month + "." + g.day;
-    } catch (e) { return "—"; }
-  }
   function cur() {
     return state.funds.filter(function (f) { return f.code === currentCode; })[0];
   }
@@ -97,8 +121,9 @@
     $("fundList").querySelectorAll(".as-item").forEach(function (el) {
       el.addEventListener("click", function () {
         currentCode = el.dataset.code;
-        histFilter.code = el.dataset.code;
+        histFilter.codes = [el.dataset.code];
         histFilter.page = 1;
+        if (!exportSel.touched) exportSel.codes = [el.dataset.code];
         fundList(); renderEdit();
         if (activeTab === "history") renderHistory();
       });
@@ -211,41 +236,7 @@
       '<div class="btn-row" style="margin-top:10px"><button class="btn" id="addAlloc">＋ 新增一行</button>' +
       '<button class="btn primary" id="saveAlloc">保存资产配置</button></div></div>' +
 
-      provenanceHTML(f) +
-
-      '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">导入 / 导出 Import · Export</div></div>' +
-      '<div class="btn-row" style="align-items:center">' +
-        '<input class="file-input" type="file" id="importFile" accept=".csv,.xlsx,.xlsm">' +
-        '<select class="cell" id="importDataset" style="width:210px">' +
-          '<option value="current">当前数据 Current</option>' +
-          '<option value="nav">历史净值 NAV</option>' +
-          '<option value="fields">字段来源 Field Provenance</option></select>' +
-        '<button class="btn" id="doImport">导入</button>' +
-        '<button class="btn" id="dlTemplate">下载 CSV 模板</button>' +
-      '</div>' +
-      '<div class="btn-row" style="align-items:center;margin-top:10px">' +
-        '<select class="cell" id="exportDataset" style="width:250px">' +
-          '<option value="current">当前数据 Current</option>' +
-          '<option value="snapshots">完整历史快照 Snapshots</option>' +
-          '<option value="nav">历史净值 NAV History</option>' +
-          '<option value="size">历史规模 Size History</option>' +
-          '<option value="returns">收益率历史 Returns History</option>' +
-          '<option value="investors">投资者人数 Investors History</option>' +
-          '<option value="archive">字段历史档案 Field Archive</option>' +
-          '<option value="fields">字段来源记录 Field Provenance</option>' +
-          '<option value="events">采集事件 Collection Events</option>' +
-          '<option value="runs">更新运行 Update Runs</option>' +
-          '<option value="update_records">数据更新记录 Update Records</option>' +
-        '</select>' +
-        '<button class="btn" id="dlCsv">导出该数据集 CSV</button>' +
-        '<button class="btn primary" id="dlXlsx">导出完整 Excel（8 个工作表）</button>' +
-        '<button class="btn" id="dlZip">导出完整 ZIP（全部 CSV）</button>' +
-      '</div><div class="hint" style="margin-top:8px">' +
-      'Excel 含 8 个工作表：1 基金当前数据 · 2 历史净值 · 3 历史规模 · 4 收益率历史 · 5 投资者人数 · ' +
-      '6 完整历史快照 · 7 字段来源记录 · 8 数据更新记录。默认导出全部历史，不设时间限制、不截断；' +
-      '可在「历史数据」页按基金、指标、日期、来源筛选后导出。' +
-      '导入「当前数据」必须填写 data_date（基金估值日期），不得用导入日期代替。</div></div>';
+      provenanceHTML(f);
 
     bindEdit();
   }
@@ -343,37 +334,6 @@
         msg("资产配置已保存并锁定", "ok");
       } catch (e) { msg(e.message, "err"); }
     });
-
-    $("doImport").addEventListener("click", async function () {
-      var file = $("importFile").files[0];
-      if (!file) { msg("请先选择文件", "err"); return; }
-      var fd = new FormData();
-      fd.append("file", file);
-      fd.append("dataset", $("importDataset").value);
-      try {
-        var r = await fetch("/api/admin/import", { method: "POST", body: fd });
-        var j = await r.json();
-        if (!j.ok) throw new Error(j.error);
-        var res = j.result;
-        msg("导入完成：成功 " + res.imported + " 行，跳过 " + res.skipped + " 行" +
-            (res.errors.length ? " · " + res.errors[0] : ""), res.errors.length ? "err" : "ok");
-        await refresh();
-      } catch (e) { msg(e.message, "err"); }
-    });
-
-    $("dlTemplate").addEventListener("click", function () {
-      window.location = "/api/admin/template";
-    });
-    $("dlCsv").addEventListener("click", function () {
-      window.location = "/api/admin/export?format=csv&dataset=" +
-        encodeURIComponent($("exportDataset").value);
-    });
-    $("dlXlsx").addEventListener("click", function () {
-      window.location = "/api/admin/export?format=xlsx";
-    });
-    $("dlZip").addEventListener("click", function () {
-      window.location = "/api/admin/export?format=zip";
-    });
   }
 
   function bindAllocDelete() {
@@ -383,339 +343,408 @@
   }
 
   /* ---------------------------------------------------------- history tab */
-  var FIELD_KEYS = ["last_price", "shares", "total_value", "investors",
-    "market_share", "category_degree", "daily_return", "monthly_return",
-    "ytd_return", "yearly_return", "allocation", "data_date", "nav"];
-  var RECORD_TYPE_CN = { original: "原始", correction: "修正", recheck: "复检（未变化）" };
-  var RECORD_STATUS_CN = { effective: "有效", superseded: "已替代", confirmed: "已确认" };
-  var EVENT_STATUS_CN = {
-    updated: "已写入新数据", unchanged: "采集成功·未变化",
-    not_published: "官方尚未发布", failed: "采集失败", ok: "成功",
-    partial: "部分成功", no_content: "无新内容"
-  };
-
-  function fieldLabel(k) {
-    if (k === "nav") return "单位净值 NAV / 历史净值";
-    return (state && state.field_labels && state.field_labels[k]) || k;
-  }
   function shortText(s, n) {
     if (s === null || s === undefined) return "—";
     s = String(s);
     return s.length > n ? s.slice(0, n) + "…" : s;
   }
-  function histQuery(extra) {
-    var p = [];
-    ["code", "field", "date_from", "date_to", "source", "record_type", "status"]
-      .forEach(function (k) {
-        if (histFilter[k]) p.push(k + "=" + encodeURIComponent(histFilter[k]));
-      });
-    p.push("order=" + histFilter.order);
-    p.push("page_size=" + histFilter.page_size);
-    p.push("page=" + histFilter.page);
-    if (extra) p.push(extra);
-    return p.join("&");
+
+  function fundChecksHTML(prefix, selected) {
+    var items = state.funds.map(function (f) {
+      var on = selected.indexOf(f.code) >= 0;
+      return '<label class="fc-item"><input type="checkbox" value="' + esc(f.code) + '"' +
+        (on ? " checked" : "") + '><span class="fc-code">' + esc(f.code) +
+        '</span><span class="fc-name">' + esc(f.display_name || f.name) + "</span></label>";
+    }).join("");
+    return '<div class="fund-checks" id="' + prefix + '">' + items + "</div>" +
+      '<div class="fc-tools">' +
+      '<button class="btn" type="button" data-fund-act="all" data-target="' + prefix + '">全选</button>' +
+      '<button class="btn" type="button" data-fund-act="none" data-target="' + prefix + '">取消全选</button>' +
+      '<span class="hint">未勾选任何基金时默认查询/导出全部九只</span></div>';
   }
-  function histExport(fmt, dataset) {
+  function readChecks(prefix) {
+    var out = [];
+    var box = $(prefix);
+    if (!box) return out;
+    box.querySelectorAll("input[type=checkbox]:checked").forEach(function (el) {
+      out.push(el.value);
+    });
+    return out;
+  }
+  function bindFundTools() {
+    $("tabHistory").querySelectorAll("[data-fund-act]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var box = $(btn.dataset.target);
+        if (!box) return;
+        var on = btn.dataset.fundAct === "all";
+        box.querySelectorAll("input[type=checkbox]").forEach(function (el) {
+          el.checked = on;
+        });
+        if (btn.dataset.target === "exFunds") {
+          exportSel.codes = readChecks("exFunds");
+          exportSel.touched = true;
+        }
+      });
+    });
+  }
+
+  function histRecordsUrl() {
+    var p = ["data_type=" + encodeURIComponent(histFilter.data_type)];
+    if (histFilter.codes.length) {
+      p.push("codes=" + encodeURIComponent(histFilter.codes.join(",")));
+    }
+    if (histFilter.date_from) p.push("date_from=" + encodeURIComponent(histFilter.date_from));
+    if (histFilter.date_to) p.push("date_to=" + encodeURIComponent(histFilter.date_to));
+    var parts = String(histFilter.sort_order || "date_desc").split("_");
+    p.push("sort=" + encodeURIComponent(parts[0] || "date"));
+    p.push("order=" + encodeURIComponent(parts[1] || "desc"));
+    p.push("page=" + histFilter.page);
+    p.push("page_size=" + histFilter.page_size);
+    return "/api/admin/history/records?" + p.join("&");
+  }
+
+  function exportUrl(fmt, dataset) {
     var p = ["format=" + encodeURIComponent(fmt)];
     if (dataset) p.push("dataset=" + encodeURIComponent(dataset));
-    ["code", "field", "date_from", "date_to", "source", "record_type", "status"]
-      .forEach(function (k) {
-        if (histFilter[k]) p.push(k + "=" + encodeURIComponent(histFilter[k]));
-      });
-    window.location = "/api/admin/export?" + p.join("&");
-  }
-  function numOrText(r) {
-    if (r.normalized_value !== null && r.normalized_value !== undefined) {
-      return numFmt(r.normalized_value);
+    if (!dataset) {
+      var keys = DATASET_ORDER.filter(function (k) { return exportSel.datasets[k]; });
+      if (!keys.length) return null;
+      p.push("datasets=" + encodeURIComponent(keys.join(",")));
     }
-    if (r.text_value === null || r.text_value === undefined) return "—";
-    return shortText(r.text_value, 90);
+    if (exportSel.codes.length) p.push("codes=" + encodeURIComponent(exportSel.codes.join(",")));
+    if (exportSel.date_from) p.push("date_from=" + encodeURIComponent(exportSel.date_from));
+    if (exportSel.date_to) p.push("date_to=" + encodeURIComponent(exportSel.date_to));
+    return "/api/admin/export?" + p.join("&");
+  }
+
+  function fmtCell(v, type, key) {
+    if (v === null || v === undefined || v === "") return "—";
+    if (type === "num") {
+      if (key === "investors" || key === "total_value" || key === "shares") {
+        return numFmt(v, 0);
+      }
+      if (key === "last_price" || key === "nav_value") return numFmt(v, 6);
+      return numFmt(v, 4);
+    }
+    if (type === "pct") {
+      var n = Number(v);
+      if (!isFinite(n)) return esc(v);
+      return (n > 0 ? "+" : "") + numFmt(n, 4) + "%";
+    }
+    if (type === "time") return cnTime(v);
+    if (type === "date") return esc(String(v).slice(0, 10));
+    return esc(shortText(v, 80));
+  }
+
+  function importResultHTML() {
+    if (!lastImportResult) return "";
+    var r = lastImportResult;
+    var statusCn = { imported: "成功新增", updated: "已更新（保留旧版本）",
+                     duplicate: "重复跳过", failed: "失败" };
+    var details = (r.details || []).slice(0, 100).map(function (d) {
+      return "<tr><td class='val num'>" + esc(d.row) + "</td><td>" +
+        esc(d.fund_code || "—") + "</td><td class='val num'>" +
+        esc(d.data_date || "—") + "</td><td>" +
+        esc(statusCn[d.status] || d.status) + "</td><td>" + esc(d.message || "") + "</td></tr>";
+    }).join("");
+    var errs = (r.errors || []).length
+      ? '<div class="import-errors"><strong>异常记录：</strong>' +
+        (r.errors || []).map(function (e) { return "<div>" + esc(e) + "</div>"; }).join("") +
+        "</div>"
+      : "";
+    return '<div class="import-result">' +
+      '<div class="ir-cards">' +
+      '<div class="ir-card"><span>总行数</span><b>' + esc(r.total || 0) + "</b></div>" +
+      '<div class="ir-card ok"><span>成功新增</span><b>' + esc(r.imported || 0) + "</b></div>" +
+      '<div class="ir-card"><span>更新修正</span><b>' + esc(r.updated || 0) + "</b></div>" +
+      '<div class="ir-card"><span>重复跳过</span><b>' + esc(r.duplicates || 0) + "</b></div>" +
+      '<div class="ir-card err"><span>失败</span><b>' + esc(r.failed || 0) + "</b></div>" +
+      "</div>" +
+      (r.dataset ? '<div class="hint" style="margin-top:8px">识别/指定数据类型：' +
+        esc(r.dataset) + "</div>" : "") +
+      errs +
+      (details ? '<div class="scroll-x" style="margin-top:10px"><table class="grid">' +
+        "<thead><tr><th>行号</th><th>基金代码</th><th>数据日期</th><th>结果</th><th>说明</th></tr></thead>" +
+        "<tbody>" + details + "</tbody></table></div>" : "") +
+      "</div>";
   }
 
   async function renderHistory() {
-    if (!$("tabHistory")) return;
-    if (!histFilter.touched && currentCode) histFilter.code = currentCode;
+    if (!$("tabHistory") || !state) return;
+    if (!histFilter.touched && currentCode && !histFilter.codes.length) {
+      histFilter.codes = [currentCode];
+    }
+    if (!exportSel.initialized && currentCode) {
+      exportSel.codes = [currentCode];
+      exportSel.initialized = true;
+    }
+    var data;
     try {
-      var j = await api("/api/admin/history?" + histQuery());
-      var h = j.history;
-      var change = null;
-      if (histFilter.code && histFilter.field) {
-        try {
-          var cj = await api("/api/admin/history?code=" +
-            encodeURIComponent(histFilter.code) + "&field=" +
-            encodeURIComponent(histFilter.field) +
-            "&exclude_recheck=1&order=asc&all=1");
-          change = cj.history;
-        } catch (e) { change = null; }
-      }
-      var t = h.totals || {};
+      var j = await api(histRecordsUrl());
+      data = j.records;
+    } catch (e) { msg(e.message, "err"); return; }
 
-      var fundOpts = '<option value="">全部基金</option>' + state.funds.map(function (f) {
-        return '<option value="' + esc(f.code) + '"' +
-          (f.code === histFilter.code ? " selected" : "") + '>' +
-          esc(f.code + " · " + (f.display_name || f.name)) + "</option>";
-      }).join("");
-      var fieldOpts = '<option value="">全部指标</option>' + FIELD_KEYS.map(function (k) {
-        return '<option value="' + esc(k) + '"' +
-          (k === histFilter.field ? " selected" : "") + '>' + esc(fieldLabel(k)) + "</option>";
-      }).join("");
-      var sources = (h.source_options || []).slice();
-      if (histFilter.source && sources.indexOf(histFilter.source) < 0) {
-        sources.push(histFilter.source);
-      }
-      var srcOpts = '<option value="">全部来源</option>' + sources.map(function (s) {
-        return '<option value="' + esc(s) + '"' +
-          (s === histFilter.source ? " selected" : "") + ">" + esc(s) + "</option>";
-      }).join("");
-      function sel(id, val, opts) {
-        return '<select class="cell" id="' + id + '">' + opts + "</select>";
-      }
-      var typeOpts = '<option value="">全部类型</option>' +
-        ["original", "correction", "recheck"].map(function (v) {
-          return '<option value="' + v + '"' + (v === histFilter.record_type ? " selected" : "") +
-            ">" + RECORD_TYPE_CN[v] + "</option>";
-        }).join("");
-      var statusOpts = '<option value="">全部状态</option>' +
-        ["effective", "superseded", "confirmed"].map(function (v) {
-          return '<option value="' + v + '"' + (v === histFilter.status ? " selected" : "") +
-            ">" + RECORD_STATUS_CN[v] + "</option>";
-        }).join("");
-      var orderOpts = '<option value="desc"' + (histFilter.order === "desc" ? " selected" : "") +
-        '>最新在前</option><option value="asc"' + (histFilter.order === "asc" ? " selected" : "") +
-        ">按日期升序</option>";
-      var sizeOpts = [50, 200, 1000, 0].map(function (v) {
-        return '<option value="' + v + '"' + (Number(histFilter.page_size) === v ? " selected" : "") +
-          ">" + (v === 0 ? "全部" : v) + "</option>";
-      }).join("");
+    var typeOpts = Object.keys(TYPE_LABELS).map(function (k) {
+      return '<option value="' + k + '"' + (k === histFilter.data_type ? " selected" : "") +
+        ">" + esc(TYPE_LABELS[k]) + "</option>";
+    }).join("");
+    var sortOpts = [
+      ["date_desc", "数据日期：最新在前"], ["date_asc", "数据日期：最早在前"],
+      ["fund_asc", "基金代码：A→Z"], ["fund_desc", "基金代码：Z→A"]
+    ].map(function (o) {
+      return '<option value="' + o[0] + '"' +
+        (o[0] === histFilter.sort_order ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+    var sizeOpts = [50, 100, 200, 0].map(function (v) {
+      return '<option value="' + v + '"' +
+        (Number(histFilter.page_size) === v ? " selected" : "") + ">" +
+        (v === 0 ? "全部" : v + " 条/页") + "</option>";
+    }).join("");
 
-      var filterHtml =
-        '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">历史档案筛选 / Archive Filters</div>' +
-        '<div class="asec-note">默认查询全部历史；可按基金、指标、日期、来源、类型筛选，分页不截断</div></div>' +
-        '<div class="inline-form">' +
-        '<div class="fld"><label>基金 Fund</label>' + sel("hfCode", histFilter.code, fundOpts) + "</div>" +
-        '<div class="fld"><label>指标 Field</label>' + sel("hfField", histFilter.field, fieldOpts) + "</div>" +
-        '<div class="fld"><label>数据日期从 Date From</label><input class="cell" type="date" id="hfFrom" value="' +
-        esc(histFilter.date_from || "") + '"></div>' +
-        '<div class="fld"><label>数据日期到 Date To</label><input class="cell" type="date" id="hfTo" value="' +
-        esc(histFilter.date_to || "") + '"></div>' +
-        '<div class="fld"><label>来源 Source</label>' + sel("hfSource", histFilter.source, srcOpts) + "</div>" +
-        '<div class="fld"><label>记录类型 Type</label>' + sel("hfType", histFilter.record_type, typeOpts) + "</div>" +
-        '<div class="fld"><label>状态 Status</label>' + sel("hfStatus", histFilter.status, statusOpts) + "</div>" +
-        '<div class="fld"><label>排序 Order</label>' + sel("hfOrder", histFilter.order, orderOpts) + "</div>" +
-        '<div class="fld"><label>每页 Page Size</label>' + sel("hfSize", histFilter.page_size, sizeOpts) + "</div>" +
-        "</div>" +
-        '<div class="btn-row" style="margin-top:12px">' +
-        '<button class="btn primary" id="hfApply">查询</button>' +
-        '<button class="btn" id="hfReset">重置</button>' +
-        '<button class="btn" id="hfExportXlsx">导出 Excel（8 个工作表）</button>' +
-        '<button class="btn" id="hfExportZip">导出 ZIP（全部 CSV）</button>' +
-        '<select class="cell" id="hfDataset" style="width:220px">' +
-          '<option value="archive">字段历史档案 Field Archive</option>' +
-          '<option value="current">当前数据 Current</option>' +
-          '<option value="snapshots">完整历史快照 Snapshots</option>' +
-          '<option value="nav">历史净值 NAV History</option>' +
-          '<option value="size">历史规模 Size History</option>' +
-          '<option value="returns">收益率历史 Returns History</option>' +
-          '<option value="investors">投资者人数 Investors History</option>' +
-          '<option value="fields">字段来源记录 Field Provenance</option>' +
-          '<option value="events">采集事件 Collection Events</option>' +
-          '<option value="runs">更新运行 Update Runs</option>' +
-          '<option value="update_records">数据更新记录 Update Records</option>' +
-        "</select>" +
-        '<button class="btn" id="hfExportCsv">导出当前筛选 CSV</button>' +
-        "</div>" +
-        '<div class="hint" style="margin-top:8px">导出应用当前筛选条件；未设筛选时导出完整历史，不分页、不截断。' +
-        "「复检（未变化）」表示采集成功但数值未变，保留为审计痕迹；同一天修正会新增「修正」版本并保留旧版本。</div></div>";
+    var queryHtml =
+      '<div class="admin-section"><div class="asec-head">' +
+      '<div class="asec-title">一、历史数据查询 / Query</div>' +
+      '<div class="asec-note">选择基金（可多选）、数据类型和日期区间，直接在下方表格查看数据库中的历史记录</div></div>' +
+      '<div class="hf-block"><label class="hf-label">基金选择 Fund（可多选）</label>' +
+      fundChecksHTML("hfFunds", histFilter.codes) + "</div>" +
+      '<div class="inline-form" style="margin-top:12px">' +
+      '<div class="fld"><label>数据类型 Data Type</label><select class="cell" id="hfType">' +
+      typeOpts + "</select></div>" +
+      '<div class="fld"><label>开始日期 Date From</label><input class="cell" type="date" id="hfFrom" value="' +
+      esc(histFilter.date_from) + '"></div>' +
+      '<div class="fld"><label>结束日期 Date To</label><input class="cell" type="date" id="hfTo" value="' +
+      esc(histFilter.date_to) + '"></div>' +
+      '<div class="fld"><label>排序 Sort</label><select class="cell" id="hfSort">' +
+      sortOpts + "</select></div>" +
+      '<div class="fld"><label>分页 Page Size</label><select class="cell" id="hfSize">' +
+      sizeOpts + "</select></div></div>" +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn primary" id="hfApply">查询</button>' +
+      '<button class="btn" id="hfReset">重置</button></div></div>';
 
-      var summary = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">档案总览 / Archive Overview</div>' +
-        '<div class="asec-note">字段档案 ' + (t.archive || 0) + " 条 · 快照 " +
-        (t.snapshots || 0) + " 条 · 净值 " + (t.nav || 0) + " 条 · 来源记录 " +
-        (t.provenance || 0) + " 条 · 采集事件 " + (t.events || 0) + " 条" +
-        (h.truncated ? " · 单次返回已触及 50000 条上限，请缩小筛选或导出完整档案" : "") +
-        "</div></div>";
+    /* ---- display ---- */
+    var codesLabel = data.codes && data.codes.length
+      ? data.codes.join("、") : "全部九只基金";
+    var dateLabel = (data.date_from || data.date_to)
+      ? ((data.date_from || "最早") + " 至 " + (data.date_to || "最新")) : "全部日期";
+    var counts = data.counts || {};
+    var countChips = Object.keys(TYPE_LABELS).map(function (k) {
+      return '<span class="hc-chip' + (k === data.data_type ? " on" : "") + '">' +
+        esc(TYPE_LABELS[k].split(" ")[0]) + " " + esc(counts[k] || 0) + "</span>";
+    }).join("");
+    var headCells = (data.columns || []).map(function (c) {
+      return "<th>" + esc(c.label) + "</th>";
+    }).join("");
+    var bodyRows = (data.rows || []).map(function (row) {
+      return "<tr>" + (data.columns || []).map(function (c) {
+        var cls = (c.type === "num" || c.type === "pct" || c.type === "date" || c.type === "time")
+          ? ' class="val num"' : "";
+        return "<td" + cls + ">" + fmtCell(row[c.key], c.type, c.key) + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    var pager;
+    if (data.page_size > 0) {
+      pager = '<button class="btn" id="hpPrev"' + (data.page <= 1 ? " disabled" : "") +
+        '>上一页</button><span class="hint" style="margin:0 8px">第 ' +
+        data.page + " / " + data.pages + " 页 · 共 " + data.total + " 条</span>" +
+        '<button class="btn" id="hpNext"' + (data.page >= data.pages ? " disabled" : "") +
+        ">下一页</button>";
+    } else {
+      pager = '<span class="hint">当前显示全部 ' + data.total + " 条记录（未分页）</span>";
+    }
+    var displayHtml =
+      '<div class="admin-section"><div class="asec-head">' +
+      '<div class="asec-title">二、历史数据展示 / Results &nbsp;·&nbsp; ' +
+      esc(TYPE_LABELS[data.data_type] || data.data_type) + "</div>" +
+      '<div class="asec-note">基金：' + esc(codesLabel) + " · 日期：" + esc(dateLabel) +
+      " · 共 " + esc(data.total) + " 条" +
+      (data.unknown_codes && data.unknown_codes.length
+        ? " · 未找到基金代码：" + esc(data.unknown_codes.join("、")) : "") +
+      (data.truncated ? " · 已触及单次返回上限" : "") + "</div></div>" +
+      '<div class="hc-chips">' + countChips + "</div>" +
+      '<div class="scroll-x" style="margin-top:10px"><table class="grid"><thead><tr>' +
+      headCells + "</tr></thead><tbody>" +
+      (bodyRows || '<tr><td colspan="' + ((data.columns || []).length || 1) +
+        '">当前筛选条件下暂无历史数据</td></tr>') +
+      "</tbody></table></div>" +
+      '<div class="btn-row" style="margin-top:10px">' + pager + "</div></div>";
 
-      var ps = h.page_size;
-      var maxTotal = Math.max(t.archive || 0, t.snapshots || 0, t.nav || 0,
-        t.provenance || 0, t.events || 0);
-      var pager;
-      if (ps > 0) {
-        var pages = Math.max(1, Math.ceil(maxTotal / ps));
-        pager = '<button class="btn" id="hpPrev"' + (h.page <= 1 ? " disabled" : "") +
-          '>上一页</button><span class="hint" style="margin:0 8px">第 ' + h.page + " / " +
-          pages + " 页 · 最大数据集共 " + maxTotal + " 条</span>" +
-          '<button class="btn" id="hpNext"' + (h.page >= pages ? " disabled" : "") +
-          ">下一页</button>";
-      } else {
-        pager = '<span class="hint">当前显示全部记录（未分页）</span>';
-      }
-      summary += '<div class="btn-row" style="margin-top:10px">' + pager + "</div></div>";
+    /* ---- export ---- */
+    var dsChecks = DATASET_ORDER.map(function (k) {
+      return '<label class="fc-item"><input type="checkbox" value="' + k + '"' +
+        (exportSel.datasets[k] ? " checked" : "") + '><span class="fc-name">' +
+        esc(DATASET_LABELS[k]) + "</span></label>";
+    }).join("");
+    var exportHtml =
+      '<div class="admin-section"><div class="asec-head">' +
+      '<div class="asec-title">三、数据导出 / Export</div>' +
+      '<div class="asec-note">按勾选的基金和数据类型导出；普通下载仅包含基金业务数据，不含字段档案、来源记录、采集事件、更新日志等系统内部信息</div></div>' +
+      '<div class="hf-block"><label class="hf-label">导出基金 Fund（可多选）</label>' +
+      fundChecksHTML("exFunds", exportSel.codes) + "</div>" +
+      '<div class="hf-block" style="margin-top:12px"><label class="hf-label">导出数据类型 Data Types（可多选）</label>' +
+      '<div class="fund-checks" id="exTypes">' + dsChecks + "</div>" +
+      '<div class="fc-tools">' +
+      '<button class="btn" type="button" id="exTypesAll">全选</button>' +
+      '<button class="btn" type="button" id="exTypesNone">取消全选</button>' +
+      '<span class="hint">CSV 请只勾选一个数据类型；Excel / ZIP 可多选</span></div></div>' +
+      '<div class="inline-form" style="margin-top:12px">' +
+      '<div class="fld"><label>开始日期（可选）</label><input class="cell" type="date" id="exFrom" value="' +
+      esc(exportSel.date_from) + '"></div>' +
+      '<div class="fld"><label>结束日期（可选）</label><input class="cell" type="date" id="exTo" value="' +
+      esc(exportSel.date_to) + '"></div></div>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" id="exCsv">下载 CSV（单个类型）</button>' +
+      '<button class="btn primary" id="exXlsx">下载 Excel（选中工作表）</button>' +
+      '<button class="btn" id="exZip">下载 ZIP（选中 CSV）</button>' +
+      '<button class="btn" id="exFx">下载 CBRT 汇率历史 CSV（ForexBuying）</button>' +
+      "</div>" +
+      '<div class="hint" style="margin-top:8px">导出严格按勾选的基金代码执行：只勾选 RAA 时不会包含其他基金；' +
+      "Excel 数值为真实数字单元格，日期与基金代码保持原始数据日期口径。</div></div>";
 
-      var archRows = h.archive.map(function (r) {
-        var raw = r.raw_value === null || r.raw_value === undefined ? "—" : shortText(r.raw_value, 90);
-        var cur = r.is_current === 1 ? "当前有效" : "历史";
-        return "<tr" + (r.is_current === 1 ? "" : ' style="color:var(--faint)"') + "><td>" +
-          esc(r.fund_code) + "</td><td>" + esc(r.data_date || "—") + "</td><td>" +
-          esc(fieldLabel(r.field_key)) + '</td><td class="val num" title="' +
-          esc(r.raw_value || "") + '">' + esc(raw) + '</td><td class="val num" title="' +
-          esc(r.text_value || "") + '">' + esc(numOrText(r)) + "</td><td>" +
-          esc(r.unit || "—") + "</td><td>" + esc(r.source || "—") + "</td><td>" +
-          esc(r.source_label || "—") + "</td><td>" + esc(cnTime(r.retrieved_at)) +
-          '</td><td class="val num">v' + esc(r.version) + "</td><td>" +
-          esc(RECORD_TYPE_CN[r.record_type] || r.record_type) + "</td><td>" +
-          esc(RECORD_STATUS_CN[r.status] || r.status) + "</td><td>" + esc(cur) +
-          "</td><td>" + esc(r.note || "") + "</td></tr>";
-      }).join("");
-      var archiveHtml = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">字段历史档案 / Field History Archive</div>' +
-        '<div class="asec-note">每条记录含基金、字段、原始值、标准化值、数据日期、来源、官网标签、采集时间、版本与状态</div></div>' +
-        '<div class="scroll-x"><table class="grid"><thead><tr>' +
-        "<th>基金</th><th>数据日期</th><th>字段</th><th>原始数值</th><th>标准化数值</th>" +
-        "<th>单位</th><th>来源</th><th>官网原始标签</th><th>采集时间（北京时间）</th>" +
-        "<th>版本</th><th>类型</th><th>状态</th><th>当前</th><th>备注</th></tr></thead><tbody>" +
-        (archRows || '<tr><td colspan="14">暂无记录</td></tr>') + "</tbody></table></div></div>";
+    /* ---- import ---- */
+    var importHtml =
+      '<div class="admin-section"><div class="asec-head">' +
+      '<div class="asec-title">四、数据导入 / Import</div>' +
+      '<div class="asec-note">支持 CSV / XLSX；自动识别基金代码、数据类型和数据日期；导入前校验，重复数据跳过，同日不同值作为修正版本保留旧记录，不影响其他日期与其他基金</div></div>' +
+      '<div class="btn-row" style="align-items:center">' +
+      '<input class="file-input" type="file" id="importFile" accept=".csv,.xlsx,.xlsm">' +
+      '<select class="cell" id="importDataset" style="width:230px">' +
+      '<option value="auto">自动识别数据类型 Auto</option>' +
+      '<option value="current">当前/历史快照 Current · Snapshots</option>' +
+      '<option value="nav">历史净值 NAV History</option>' +
+      '<option value="size">历史规模 Size History</option>' +
+      '<option value="returns">历史收益率 Returns History</option>' +
+      '<option value="investors">历史投资者人数 Investors History</option>' +
+      "</select>" +
+      '<button class="btn primary" id="doImport">上传并导入</button>' +
+      '<button class="btn" id="dlTemplate">下载 CSV 模板</button>' +
+      "</div>" +
+      '<div class="hint" style="margin-top:8px">CSV 至少需包含基金代码（fund_code）与数据日期（data_date / nav_date）及对应数据字段；' +
+      "快照必须填写真实基金估值日期，不得用导入日期代替。</div>" +
+      importResultHTML() + "</div>";
 
-      var changeHtml = "";
-      if (change && change.archive && change.archive.length) {
-        var crows = change.archive.map(function (r) {
-          return "<tr><td>" + esc(r.data_date || "—") + '</td><td class="val num">v' +
-            esc(r.version) + "</td><td>" + esc(RECORD_TYPE_CN[r.record_type] || r.record_type) +
-            '</td><td class="val num">' + esc(r.raw_value === null || r.raw_value === undefined ? "—" : shortText(r.raw_value, 90)) +
-            '</td><td class="val num">' + esc(numOrText(r)) + "</td><td>" +
-            esc(r.source || "—") + "</td><td>" + esc(r.source_label || "—") + "</td><td>" +
-            esc(cnTime(r.retrieved_at)) + "</td><td>" +
-            (r.is_current === 1 ? "当前有效" : "历史") + "</td><td>" +
-            esc(RECORD_STATUS_CN[r.status] || r.status) + "</td><td>" +
-            esc(r.note || "") + "</td></tr>";
-        }).join("");
-        changeHtml = '<div class="admin-section"><div class="asec-head">' +
-          '<div class="asec-title">指标历史变化 / Field Timeline · ' +
-          esc(histFilter.code) + " · " + esc(fieldLabel(histFilter.field)) + "</div>" +
-          '<div class="asec-note">按数据日期升序显示该指标的全部版本（不含未变化复检记录）</div></div>' +
-          '<div class="scroll-x"><table class="grid"><thead><tr>' +
-          "<th>数据日期</th><th>版本</th><th>类型</th><th>原始数值</th><th>标准化数值</th>" +
-          "<th>来源</th><th>官网原始标签</th><th>采集时间</th><th>当前</th><th>状态</th><th>备注</th>" +
-          "</tr></thead><tbody>" + crows + "</tbody></table></div></div>";
-      } else if (histFilter.code && histFilter.field) {
-        changeHtml = '<div class="admin-section"><div class="asec-title">指标历史变化 / Field Timeline</div>' +
-          '<div class="hint" style="margin-top:8px">当前筛选条件下暂无该指标的变化记录。</div></div>';
-      }
+    $("tabHistory").innerHTML = queryHtml + displayHtml + exportHtml + importHtml;
 
-      var snapRows = h.snapshots.map(function (r) {
-        return "<tr><td>" + esc(r.fund_code) + "</td><td>" + esc(r.data_date) +
-          '</td><td class="val num">v' + esc(r.version) + "</td><td>" +
-          esc(RECORD_TYPE_CN[r.record_type] || r.record_type) + "</td><td>" +
-          esc(RECORD_STATUS_CN[r.status] || r.status) + '</td><td class="val num">' +
-          esc(numFmt(r.last_price)) + '</td><td class="val num">' + esc(numFmt(r.total_value)) +
-          '</td><td class="val num">' + esc(numFmt(r.shares)) + '</td><td class="val num">' +
-          esc(numFmt(r.investors, 0)) + "</td><td>" + esc(r.source) + "</td><td>" +
-          esc(r.origin) + "</td><td>" + esc(cnTime(r.retrieved_at)) + "</td></tr>";
-      }).join("");
-      var snapHtml = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">历史快照 / Snapshots</div>' +
-        '<div class="asec-note">共 ' + (t.snapshots || 0) + " 条；同一天多次快照保留为不同版本，旧版本标记已替代</div></div>" +
-        '<div class="scroll-x"><table class="grid"><thead><tr>' +
-        "<th>基金</th><th>基金数据日期</th><th>版本</th><th>类型</th><th>状态</th>" +
-        "<th>单位净值</th><th>基金规模</th><th>基金份额</th><th>投资者人数</th>" +
-        "<th>来源</th><th>类型</th><th>取得时间（北京时间）</th></tr></thead><tbody>" +
-        (snapRows || '<tr><td colspan="12">暂无记录</td></tr>') + "</tbody></table></div></div>";
+    /* ---- bind query ---- */
+    bindFundTools();
+    $("hfApply").addEventListener("click", function () {
+      histFilter.codes = readChecks("hfFunds");
+      histFilter.data_type = $("hfType").value;
+      histFilter.date_from = $("hfFrom").value;
+      histFilter.date_to = $("hfTo").value;
+      histFilter.sort_order = $("hfSort").value;
+      histFilter.page_size = Number($("hfSize").value);
+      histFilter.page = 1;
+      histFilter.touched = true;
+      renderHistory();
+    });
+    $("hfReset").addEventListener("click", function () {
+      histFilter = {
+        codes: currentCode ? [currentCode] : [], data_type: "snapshots",
+        date_from: "", date_to: "", sort_order: "date_desc", page: 1,
+        page_size: 50, touched: false
+      };
+      renderHistory();
+    });
+    var prevBtn = $("hpPrev"), nextBtn = $("hpNext");
+    if (prevBtn) prevBtn.addEventListener("click", function () {
+      if (histFilter.page > 1) { histFilter.page--; renderHistory(); }
+    });
+    if (nextBtn) nextBtn.addEventListener("click", function () {
+      histFilter.page++; renderHistory();
+    });
 
-      var navRows = h.nav.map(function (r) {
-        return "<tr><td>" + esc(r.fund_code) + "</td><td>" + esc(r.nav_date) +
-          '</td><td class="val num">' + esc(numFmt(r.nav_value)) + "</td><td>" +
-          esc(r.source) + "</td><td>" + esc(r.origin) + "</td><td>" +
-          esc(r.caliber || "unit_nav") + "</td><td>" + esc(cnTime(r.retrieved_at)) +
-          "</td></tr>";
-      }).join("");
-      var navHtml = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">历史净值 / NAV History</div>' +
-        '<div class="asec-note">共 ' + (t.nav || 0) + " 条；日期为该净值所属估值日，同一天修正保留旧值于字段历史档案</div></div>" +
-        '<div class="scroll-x"><table class="grid"><thead><tr>' +
-        "<th>基金</th><th>净值日期</th><th>单位净值</th><th>来源</th><th>类型</th>" +
-        "<th>口径</th><th>采集时间（北京时间）</th></tr></thead><tbody>" +
-        (navRows || '<tr><td colspan="7">暂无记录</td></tr>') + "</tbody></table></div></div>";
-
-      var provRows = h.provenance.map(function (r) {
-        return "<tr><td>" + esc(r.fund_code) + "</td><td>" +
-          esc(fieldLabel(r.field_key)) + "</td><td>" + esc(r.source || "—") +
-          "</td><td>" + esc(r.source_label || "—") + "</td><td>" +
-          esc(r.data_date || "—") + "</td><td>" + esc(cnTime(r.retrieved_at)) +
-          "</td><td>" + esc(r.status || "—") + "</td><td>" +
-          esc(shortText(r.raw_value, 60)) + "</td><td>" +
-          esc(r.prev_source || "—") + "</td><td>" +
-          esc(shortText(r.prev_raw_value, 60)) + "</td><td>" +
-          (r.changed === 1 ? "是" : "否") + "</td><td>" +
-          esc(cnTime(r.recorded_at)) + "</td></tr>";
-      }).join("");
-      var provHistHtml = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">字段来源记录 / Field Provenance History</div>' +
-        '<div class="asec-note">共 ' + (t.provenance || 0) + " 条；记录来源、官网标签、原始值及每次变更前后对照</div></div>" +
-        '<div class="scroll-x"><table class="grid"><thead><tr>' +
-        "<th>基金</th><th>字段</th><th>来源</th><th>官网原始标签</th><th>数据日期</th>" +
-        "<th>采集时间</th><th>状态</th><th>原始值</th><th>变更前来源</th>" +
-        "<th>变更前原始值</th><th>是否变更</th><th>记录时间</th></tr></thead><tbody>" +
-        (provRows || '<tr><td colspan="12">暂无记录</td></tr>') + "</tbody></table></div></div>";
-
-      var evRows = h.events.map(function (r) {
-        return "<tr><td>" + esc(cnTime(r.attempt_at)) + "</td><td>" +
-          esc(r.module) + "</td><td>" + esc(r.fund_code || "—") + "</td><td>" +
-          esc(EVENT_STATUS_CN[r.status] || r.status) + "</td><td>" +
-          esc(r.data_date || "—") + "</td><td>" + esc(r.source || "—") +
-          '</td><td class="val num">' + (r.fields_collected || 0) +
-          '</td><td class="val num">' + (r.fields_changed || 0) +
-          '</td><td class="val num">' + (r.nav_points_added || 0) +
-          "</td><td>" + esc(r.error || "") + "</td><td>" +
-          esc(r.message || "") + "</td></tr>";
-      }).join("");
-      var evHtml = '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">数据更新记录 / Collection Events</div>' +
-        '<div class="asec-note">共 ' + (t.events || 0) + " 条；每次采集（含数值未变与失败）均留痕，失败不生成虚假数据</div></div>" +
-        '<div class="scroll-x"><table class="grid"><thead><tr>' +
-        "<th>采集时间（北京时间）</th><th>模块</th><th>基金</th><th>状态</th>" +
-        "<th>数据日期</th><th>来源</th><th>采集字段数</th><th>变化字段数</th>" +
-        "<th>新增净值</th><th>错误</th><th>说明</th></tr></thead><tbody>" +
-        (evRows || '<tr><td colspan="11">暂无记录</td></tr>') + "</tbody></table></div></div>";
-
-      var fcur = state.funds.filter(function (f) { return f.code === currentCode; })[0];
-      $("tabHistory").innerHTML = filterHtml + summary + changeHtml + archiveHtml +
-        snapHtml + navHtml + (fcur ? provenanceHTML(fcur) : "") + provHistHtml + evHtml;
-
-      $("hfApply").addEventListener("click", function () {
-        histFilter.code = $("hfCode").value;
-        histFilter.field = $("hfField").value;
-        histFilter.date_from = $("hfFrom").value;
-        histFilter.date_to = $("hfTo").value;
-        histFilter.source = $("hfSource").value;
-        histFilter.record_type = $("hfType").value;
-        histFilter.status = $("hfStatus").value;
-        histFilter.order = $("hfOrder").value;
-        histFilter.page_size = Number($("hfSize").value);
-        histFilter.page = 1;
-        histFilter.touched = true;
-        renderHistory();
+    /* ---- bind export ---- */
+    $("exFunds").querySelectorAll("input[type=checkbox]").forEach(function (el) {
+      el.addEventListener("change", function () {
+        exportSel.codes = readChecks("exFunds");
+        exportSel.touched = true;
       });
-      $("hfReset").addEventListener("click", function () {
-        histFilter = {
-          code: "", field: "", date_from: "", date_to: "", source: "",
-          record_type: "", status: "", order: "desc", page: 1, page_size: 200,
-          touched: true
-        };
-        renderHistory();
+    });
+    $("exTypes").querySelectorAll("input[type=checkbox]").forEach(function (el) {
+      el.addEventListener("change", function () {
+        exportSel.datasets[el.value] = el.checked;
       });
-      $("hfExportXlsx").addEventListener("click", function () { histExport("xlsx"); });
-      $("hfExportZip").addEventListener("click", function () { histExport("zip"); });
-      $("hfExportCsv").addEventListener("click", function () {
-        histExport("csv", $("hfDataset").value);
+    });
+    $("exTypesAll").addEventListener("click", function () {
+      $("exTypes").querySelectorAll("input").forEach(function (el) {
+        el.checked = true; exportSel.datasets[el.value] = true;
       });
-      var prevBtn = $("hpPrev"), nextBtn = $("hpNext");
-      if (prevBtn) prevBtn.addEventListener("click", function () {
-        if (histFilter.page > 1) { histFilter.page--; renderHistory(); }
+    });
+    $("exTypesNone").addEventListener("click", function () {
+      $("exTypes").querySelectorAll("input").forEach(function (el) {
+        el.checked = false; exportSel.datasets[el.value] = false;
       });
-      if (nextBtn) nextBtn.addEventListener("click", function () {
-        histFilter.page++; renderHistory();
-      });
-    } catch (e) { msg(e.message, "err"); }
+    });
+    $("exFrom").addEventListener("change", function () { exportSel.date_from = this.value; });
+    $("exTo").addEventListener("change", function () { exportSel.date_to = this.value; });
+
+    function ensureFundsForExport() {
+      exportSel.codes = readChecks("exFunds");
+      if (!exportSel.codes.length) {
+        msg("请至少勾选一只基金（可点击全选）", "err");
+        return false;
+      }
+      return true;
+    }
+    $("exCsv").addEventListener("click", function () {
+      if (!ensureFundsForExport()) return;
+      var keys = DATASET_ORDER.filter(function (k) { return exportSel.datasets[k]; });
+      if (keys.length !== 1) {
+        msg("CSV 下载请只勾选一个数据类型；多类型请使用 Excel 或 ZIP", "err");
+        return;
+      }
+      var url = exportUrl("csv", keys[0]);
+      if (url) window.location = url;
+    });
+    $("exXlsx").addEventListener("click", function () {
+      if (!ensureFundsForExport()) return;
+      var keys = DATASET_ORDER.filter(function (k) { return exportSel.datasets[k]; });
+      if (!keys.length) { msg("请至少勾选一个数据类型", "err"); return; }
+      var url = exportUrl("xlsx");
+      if (url) window.location = url;
+    });
+    $("exZip").addEventListener("click", function () {
+      if (!ensureFundsForExport()) return;
+      var keys = DATASET_ORDER.filter(function (k) { return exportSel.datasets[k]; });
+      if (!keys.length) { msg("请至少勾选一个数据类型", "err"); return; }
+      var url = exportUrl("zip");
+      if (url) window.location = url;
+    });
+    $("exFx").addEventListener("click", function () {
+      window.location = exportUrl("csv", "fx");
+    });
+
+    /* ---- bind import ---- */
+    $("doImport").addEventListener("click", async function () {
+      var file = $("importFile").files[0];
+      if (!file) { msg("请先选择文件", "err"); return; }
+      var btn = this;
+      btn.disabled = true; btn.textContent = "正在导入…";
+      var fd = new FormData();
+      fd.append("file", file);
+      fd.append("dataset", $("importDataset").value);
+      try {
+        var r = await fetch("/api/admin/import", { method: "POST", body: fd });
+        var j = await r.json();
+        if (!j.ok) throw new Error(j.error || ("HTTP " + r.status));
+        lastImportResult = j.result;
+        msg("导入完成：成功新增 " + (j.result.imported || 0) + " 行，更新 " +
+            (j.result.updated || 0) + " 行，重复跳过 " + (j.result.duplicates || 0) +
+            " 行，失败 " + (j.result.failed || 0) + " 行",
+            (j.result.failed || 0) ? "err" : "ok");
+        await refresh();
+      } catch (e) {
+        msg(e.message, "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "上传并导入";
+      }
+    });
+    $("dlTemplate").addEventListener("click", function () {
+      var codes = readChecks("hfFunds");
+      window.location = "/api/admin/template" +
+        (codes.length ? "?codes=" + encodeURIComponent(codes.join(",")) : "");
+    });
   }
 
   /* ------------------------------------------------------------- runs tab */
@@ -800,6 +829,12 @@
     state = j.state;
     if (!state.funds.some(function (f) { return f.code === currentCode; })) {
       currentCode = state.funds.length ? state.funds[0].code : null;
+    }
+    if (!histFilter.codes.length && currentCode && !histFilter.touched) {
+      histFilter.codes = [currentCode];
+    }
+    if (!exportSel.codes.length && currentCode && !exportSel.touched) {
+      exportSel.codes = [currentCode];
     }
     paintHeader();
     fundList();

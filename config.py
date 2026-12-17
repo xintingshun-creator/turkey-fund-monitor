@@ -84,9 +84,11 @@ KAP_HOME = "https://www.kap.org.tr/tr"
 CBRT_FX_TODAY_XML = "https://www.tcmb.gov.tr/kurlar/today.xml"
 CBRT_FX_DAY_XML = "https://www.tcmb.gov.tr/kurlar/{yyyymm}/{ddmmyyyy}.xml"
 CBRT_FX_OFFICIAL_PAGE = "https://www.tcmb.gov.tr/kurlar/kurlar_tr.html"
-# Caliber: ForexSelling (Döviz Satış / FX SELLING rate) is the authoritative
-# USD/TRY value shown on the dashboard.
-CBRT_FX_CALIBER = "ForexSelling"
+# Caliber: ForexBuying (Döviz Alış / FX BUYING rate) is the authoritative
+# USD/TRY value shown on the dashboard, stored in fx_rates.usd_buy and used by
+# every API, history query and export. ForexSelling is kept only as a secondary
+# audit column (fx_rates.usd_sell).
+CBRT_FX_CALIBER = "ForexBuying"
 ROTA_FUND_URL = "https://rotaportfoy.com.tr/tr/fon-dunyasi/gayrimenkul-yatirim-fonlari/raa/"
 ROTA_NAV_API = "https://www.rotaportfoy.com.tr/api/Fon/GetFundDataByDatePeriod"
 ATLAS_NAV_API = "https://www.atlasportfoy.com/fon-detay-data/"

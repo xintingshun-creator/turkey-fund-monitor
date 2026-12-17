@@ -1766,3 +1766,25 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
   .info-panel{top:58px;right:16px;padding:20px 20px 18px;}
   .info-entry{font-size:11.5px;}
 }
+
+/* ---- V4.3 admin history: multi-select, query chips, import result ---- */
+.hf-block{margin-top:4px;}
+.hf-label{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:7px;}
+.fund-checks{display:flex;flex-wrap:wrap;gap:7px;}
+.fc-item{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--line);border-radius:3px;background:rgba(247,244,236,.55);color:var(--ink-soft);font-size:11px;cursor:pointer;user-select:none;}
+.fc-item:hover{border-color:var(--ink-soft);color:var(--ink-strong);}
+.fc-item input{margin:0;accent-color:var(--ink);}
+.fc-code{font-weight:600;color:var(--ink-strong);letter-spacing:.02em;}
+.fc-name{color:var(--ink-soft);}
+.fc-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.hc-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;}
+.hc-chip{font-size:10px;padding:4px 9px;border:1px solid var(--line-soft);border-radius:3px;color:var(--faint);background:rgba(247,244,236,.45);}
+.hc-chip.on{border-color:var(--ink-soft);color:var(--ink-strong);background:rgba(65,76,59,.06);}
+.import-result{margin-top:14px;border-top:1px solid var(--line-soft);padding-top:12px;}
+.ir-cards{display:flex;flex-wrap:wrap;gap:9px;}
+.ir-card{display:flex;flex-direction:column;gap:4px;min-width:92px;padding:9px 12px;border:1px solid var(--line-soft);border-radius:3px;background:rgba(247,244,236,.5);}
+.ir-card span{font-size:10px;color:var(--faint);letter-spacing:.05em;}
+.ir-card b{font-size:17px;font-weight:600;color:var(--ink-strong);}
+.ir-card.ok b{color:#4F6B45;}
+.ir-card.err b{color:#8C4A3F;}
+.import-errors{margin-top:10px;padding:9px 12px;border:1px solid #D8B7AE;border-radius:3px;background:rgba(140,74,63,.05);color:#7A3F35;font-size:11px;line-height:1.7;max-height:180px;overflow:auto;}

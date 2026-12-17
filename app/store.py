@@ -189,23 +189,23 @@ def module_status(con):
         "source": "TEFAS",
     }
 
-    # --- FX (CBRT ForexSelling) ------------------------------------------
+    # --- FX (CBRT ForexBuying) -------------------------------------------
     fx = con.execute(
         "SELECT rate_date, retrieved_at, source, source_url, usd_buy, usd_sell "
         "FROM fx_rates ORDER BY rate_date DESC LIMIT 1").fetchone()
     out["fx"] = {
         "last_success_at": fx["retrieved_at"] if fx else None,
         "data_date": fx["rate_date"] if fx else None,
-        "state": "ok" if (fx and fx["usd_sell"] is not None) else "unavailable",
-        "ok": bool(fx and fx["usd_sell"] is not None),
-        "error": None if (fx and fx["usd_sell"] is not None)
-                  else "CBRT 官方汇率尚未采集或卖出价缺失",
+        "state": "ok" if (fx and fx["usd_buy"] is not None) else "unavailable",
+        "ok": bool(fx and fx["usd_buy"] is not None),
+        "error": None if (fx and fx["usd_buy"] is not None)
+                  else "CBRT 官方汇率尚未采集或买入价缺失",
         "caliber": C.CBRT_FX_CALIBER,
         "source": fx["source"] if fx else "CBRT",
         # User-clickable official query page (never the raw XML endpoint).
         "source_url": C.CBRT_FX_OFFICIAL_PAGE,
         "fetch_url": fx["source_url"] if fx else None,
-        "rate": fx["usd_sell"] if fx else None,
+        "rate": fx["usd_buy"] if fx else None,
     }
 
     # --- news ------------------------------------------------------------
@@ -474,11 +474,12 @@ FX_PERIOD_DAYS = {"1m": 31, "3m": 92, "1y": 366}
 
 
 def fx_series(period="1m"):
-    """CBRT official USD/TRY SELLING rate (Döviz Satış / ForexSelling).
+    """CBRT official USD/TRY BUYING rate (Döviz Alış / ForexBuying).
 
-    Authoritative caliber is ``ForexSelling`` — never ForexBuying and never a
-    concatenated/misspelled field. ForexBuying remains stored only as a
-    secondary ``buy`` audit field and is not the headline value.
+    Authoritative caliber is ``ForexBuying`` (stored in fx_rates.usd_buy) —
+    never ForexSelling and never a concatenated/misspelled field. ForexSelling
+    remains stored only as a secondary ``sell`` audit field and is not the
+    headline value. The whole stored history uses the same buying caliber.
 
     The latest point is the most recent PUBLISHED bulletin, which may be older
     than the Beijing calendar date (weekend / Turkish public holiday). We keep
@@ -490,7 +491,7 @@ def fx_series(period="1m"):
     period = period if period in FX_PERIOD_DAYS else "1m"
     with db() as con:
         rows = [dict(r) for r in con.execute(
-            "SELECT rate_date,usd_sell,usd_buy,bulletin_no,source,source_url,retrieved_at "
+            "SELECT rate_date,usd_buy,usd_sell,bulletin_no,source,source_url,retrieved_at "
             "FROM fx_rates ORDER BY rate_date"
         )]
     if not rows:
@@ -498,12 +499,12 @@ def fx_series(period="1m"):
                 "latest": None, "empty_reason": "CBRT 官方汇率尚未采集"}
     latest, prev = rows[-1], (rows[-2] if len(rows) > 1 else None)
     change = None
-    if prev and prev["usd_sell"]:
-        change = (latest["usd_sell"] / prev["usd_sell"] - 1) * 100
+    if prev and prev["usd_buy"]:
+        change = (latest["usd_buy"] / prev["usd_buy"] - 1) * 100
     last_d = datetime.strptime(latest["rate_date"], "%Y-%m-%d").date()
     cutoff = last_d - timedelta(days=FX_PERIOD_DAYS[period])
-    pts = [{"date": r["rate_date"], "rate": r["usd_sell"]}
-           for r in rows if r["usd_sell"] is not None
+    pts = [{"date": r["rate_date"], "rate": r["usd_buy"]}
+           for r in rows if r["usd_buy"] is not None
            and datetime.strptime(r["rate_date"], "%Y-%m-%d").date() >= cutoff]
 
     def _ref(days):
@@ -513,26 +514,26 @@ def fx_series(period="1m"):
         return cand[-1] if cand else None
 
     def _chg(ref):
-        if not ref or not ref["usd_sell"]:
+        if not ref or not ref["usd_buy"]:
             return None
-        return (latest["usd_sell"] / ref["usd_sell"] - 1) * 100
+        return (latest["usd_buy"] / ref["usd_buy"] - 1) * 100
 
     r30, r365 = _ref(30), _ref(365)
     win = [r for r in rows
-           if r["usd_sell"] is not None
+           if r["usd_buy"] is not None
            and datetime.strptime(r["rate_date"], "%Y-%m-%d").date()
            >= last_d - timedelta(days=365)]
     return {
         "available": True, "period": period,
         "latest": {
             "date": latest["rate_date"],
-            "rate": latest["usd_sell"],         # authoritative: ForexSelling
-            "sell": latest["usd_sell"],
-            "buy": latest["usd_buy"],           # secondary audit reference only
+            "rate": latest["usd_buy"],          # authoritative: ForexBuying
+            "buy": latest["usd_buy"],
+            "sell": latest["usd_sell"],         # secondary audit reference only
             "bulletin_no": latest["bulletin_no"],
             "change_pct": change,
             "prev_date": prev["rate_date"] if prev else None,
-            "prev_rate": prev["usd_sell"] if prev else None,
+            "prev_rate": prev["usd_buy"] if prev else None,
             "source": latest["source"],
             # Human-readable official page for the user's click.
             "source_url": C.CBRT_FX_OFFICIAL_PAGE,
@@ -543,15 +544,43 @@ def fx_series(period="1m"):
         "stats": {
             "chg_30d": _chg(r30), "ref_30d": r30["rate_date"] if r30 else None,
             "chg_1y": _chg(r365), "ref_1y": r365["rate_date"] if r365 else None,
-            "low_1y": min((r["usd_sell"] for r in win), default=None),
-            "high_1y": max((r["usd_sell"] for r in win), default=None),
+            "low_1y": min((r["usd_buy"] for r in win), default=None),
+            "high_1y": max((r["usd_buy"] for r in win), default=None),
         },
         "points": pts, "count": len(pts),
         "coverage": {"first": rows[0]["rate_date"], "last": latest["rate_date"],
                      "total": len(rows)},
-        "caliber": "CBRT Döviz Satış / ForexSelling (USD 卖出价)",
+        "caliber": "CBRT Döviz Alış / ForexBuying (USD 买入价)",
         "official_page": C.CBRT_FX_OFFICIAL_PAGE,
     }
+
+
+def fx_history(date_from=None, date_to=None):
+    """Full CBRT USD/TRY buying-rate history for export/query."""
+    w, p = ["usd_buy IS NOT NULL"], []
+    if date_from:
+        w.append("rate_date>=?"); p.append(date_from)
+    if date_to:
+        w.append("rate_date<=?"); p.append(date_to)
+    with db() as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT rate_date,usd_buy,usd_sell,unit,bulletin_no,source,"
+            "source_url,retrieved_at FROM fx_rates WHERE " + " AND ".join(w) +
+            " ORDER BY rate_date", p)]
+    out = []
+    for r in rows:
+        out.append({
+            "rate_date": r["rate_date"],
+            "usd_try_buy": r["usd_buy"],
+            "usd_try_sell": r["usd_sell"],
+            "unit": r["unit"],
+            "bulletin_no": r["bulletin_no"],
+            "source": r["source"],
+            "source_url": C.CBRT_FX_OFFICIAL_PAGE,
+            "caliber": C.CBRT_FX_CALIBER,
+            "retrieved_at": r["retrieved_at"],
+        })
+    return out
 
 
 def quality_check(values, allocations, prev_values=None):
@@ -736,16 +765,35 @@ def _clean_date(value):
         return None
 
 
-def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
-            source=None, record_type=None, status=None, page=1, page_size=None,
-            order="desc", all_rows=False, exclude_recheck=False):
+def _norm_codes(code=None, codes=None):
+    parts = []
+    for src in (codes, code):
+        if src is None:
+            continue
+        if isinstance(src, (list, tuple, set)):
+            parts.extend(src)
+        else:
+            parts.extend(str(src).replace(";", ",").split(","))
+    out = []
+    for p in parts:
+        c = str(p).strip().upper()
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def history(code=None, limit=300, *, codes=None, field=None, date_from=None,
+            date_to=None, source=None, record_type=None, status=None, page=1,
+            page_size=None, order="desc", all_rows=False, exclude_recheck=False):
     """Complete historical archive query with filters and explicit totals.
 
-    Nothing is silently truncated: every dataset reports its full row count,
-    ``page_size=0`` (or ``all_rows=True``) returns everything, and a very large
-    request is capped only with an explicit ``truncated`` flag + total.
+    Supports one code (``code=RAA``), multiple codes (``codes=RAA,NGC`` or a
+    list) and all funds (empty selection). Nothing is silently truncated:
+    every dataset reports its full row count, ``page_size=0`` (or
+    ``all_rows=True``) returns everything, and a very large request is capped
+    only with an explicit ``truncated`` flag + total.
     """
-    code = (code or "").strip().upper() or None
+    code_list = _norm_codes(code, codes)
     field = (field or "").strip() or None
     date_from = _clean_date(date_from)
     date_to = _clean_date(date_to)
@@ -777,26 +825,37 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
         "totals": {"snapshots": 0, "nav": 0, "archive": 0, "provenance": 0,
                    "events": 0},
         "page": page, "page_size": ps, "order": order, "truncated": capped,
-        "filters": {"code": code, "field": field, "date_from": date_from,
-                    "date_to": date_to, "source": source,
+        "filters": {"code": code_list[0] if len(code_list) == 1 else None,
+                    "codes": code_list, "field": field,
+                    "date_from": date_from, "date_to": date_to, "source": source,
                     "record_type": record_type, "status": status},
-        "source_options": [], "unknown_code": False,
+        "source_options": [], "unknown_code": False, "unknown_codes": [],
     }
 
     with db() as con:
-        fid = None
-        if code:
-            f = _fund(con, code)
-            if not f:
-                out["unknown_code"] = True
-                out["source_options"] = _source_options(con)
-                return out
-            fid = f["id"]
+        fids, unknown = [], []
+        for c in code_list:
+            f = _fund(con, c)
+            if f:
+                fids.append(f["id"])
+            else:
+                unknown.append(c)
+        out["unknown_codes"] = unknown
+        if unknown and not fids:
+            out["unknown_code"] = True
+            out["source_options"] = _source_options(con)
+            return out
+
+        def _fund_where(alias):
+            if not fids:
+                return None, []
+            return (alias + " IN (" + ",".join(["?"] * len(fids)) + ")", list(fids))
 
         # ---------------- field-level archive ----------------
         w, p = ["1=1"], []
-        if fid:
-            w.append("h.fund_id=?"); p.append(fid)
+        if fids:
+            clause, params = _fund_where("h.fund_id")
+            w.append(clause); p.extend(params)
         if field:
             w.append("h.field_key=?"); p.append(field)
         if date_from:
@@ -825,8 +884,9 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
 
         # ---------------- snapshots (versions preserved) ----------------
         w, p = ["1=1"], []
-        if fid:
-            w.append("s.fund_id=?"); p.append(fid)
+        if fids:
+            clause, params = _fund_where("s.fund_id")
+            w.append(clause); p.extend(params)
         if date_from:
             w.append("s.data_date>=?"); p.append(date_from)
         if date_to:
@@ -838,9 +898,9 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
         elif record_type == "correction":
             w.append("COALESCE(s.version,1)>1")
         if status == "effective":
-            w.append("s.is_current=1")
+            w.append("COALESCE(s.is_current,1)=1")
         elif status == "superseded":
-            w.append("s.is_current=0")
+            w.append("COALESCE(s.is_current,1)=0")
         where = " AND ".join(w)
         out["totals"]["snapshots"] = con.execute(
             "SELECT COUNT(*) FROM snapshots s WHERE " + where, p).fetchone()[0]
@@ -856,9 +916,10 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
             (*p, *page_params))]
 
         # ---------------- NAV history ----------------
-        w, p = ["1=1"], []
-        if fid:
-            w.append("n.fund_id=?"); p.append(fid)
+        w, p = ["COALESCE(n.caliber,'unit_nav')='unit_nav'"], []
+        if fids:
+            clause, params = _fund_where("n.fund_id")
+            w.append(clause); p.extend(params)
         if date_from:
             w.append("n.nav_date>=?"); p.append(date_from)
         if date_to:
@@ -877,8 +938,9 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
 
         # ---------------- provenance history ----------------
         w, p = ["1=1"], []
-        if fid:
-            w.append("mh.fund_id=?"); p.append(fid)
+        if fids:
+            clause, params = _fund_where("mh.fund_id")
+            w.append(clause); p.extend(params)
         if field:
             w.append("mh.field_key=?"); p.append(field)
         if date_from:
@@ -901,8 +963,9 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
 
         # ---------------- collection events (incl. failures) ----------------
         w, p = ["1=1"], []
-        if code:
-            w.append("e.fund_code=?"); p.append(code)
+        if code_list:
+            w.append("e.fund_code IN (" + ",".join(["?"] * len(code_list)) + ")")
+            p.extend(code_list)
         if date_from:
             w.append("substr(e.attempt_at,1,10)>=?"); p.append(date_from)
         if date_to:
@@ -924,6 +987,284 @@ def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
             (*p, *page_params))]
 
         out["source_options"] = _source_options(con)
+    return out
+
+
+# ----------------------------------------------------- direct history view --
+DATA_TYPE_ALIASES = {
+    "snapshots": "snapshots", "snapshot": "snapshots", "daily": "snapshots",
+    "current": "snapshots", "快照": "snapshots",
+    "nav": "nav", "nav_history": "nav", "navhistory": "nav", "净值": "nav",
+    "size": "size", "sizes": "size", "size_history": "size", "规模": "size",
+    "returns": "returns", "return": "returns", "returns_history": "returns",
+    "收益率": "returns", "investors": "investors", "investor": "investors",
+    "investors_history": "investors", "投资者": "investors",
+}
+
+TYPE_COLUMNS = {
+    "snapshots": [
+        ("fund_code", "基金代码", "text"), ("data_date", "数据日期", "date"),
+        ("last_price", "单位净值 (TL)", "num"), ("total_value", "基金总规模 (TL)", "num"),
+        ("shares", "基金份额", "num"), ("investors", "投资者人数", "num"),
+        ("daily_return", "日收益率 (%)", "pct"), ("monthly_return", "月收益率 (%)", "pct"),
+        ("ytd_return", "年初至今 (%)", "pct"), ("yearly_return", "近一年 (%)", "pct"),
+        ("market_share", "市场份额 (%)", "num"),
+        ("category_degree", "类别排名", "text"),
+        ("source", "来源", "text"), ("retrieved_at", "采集时间", "time"),
+    ],
+    "nav": [
+        ("fund_code", "基金代码", "text"), ("data_date", "净值日期", "date"),
+        ("nav_value", "单位净值 (TL)", "num"), ("source", "来源", "text"),
+        ("origin", "写入方式", "text"), ("caliber", "口径", "text"),
+        ("retrieved_at", "采集时间", "time"),
+    ],
+    "size": [
+        ("fund_code", "基金代码", "text"), ("data_date", "数据日期", "date"),
+        ("total_value", "基金总规模 (TL)", "num"), ("shares", "基金份额", "num"),
+        ("source", "来源", "text"), ("source_label", "官网原始标签", "text"),
+        ("retrieved_at", "采集时间", "time"),
+    ],
+    "returns": [
+        ("fund_code", "基金代码", "text"), ("data_date", "数据日期", "date"),
+        ("daily_return", "日收益率 (%)", "pct"), ("monthly_return", "月收益率 (%)", "pct"),
+        ("ytd_return", "年初至今 (%)", "pct"), ("yearly_return", "近一年 (%)", "pct"),
+        ("source", "来源", "text"), ("source_label", "官网原始标签", "text"),
+        ("retrieved_at", "采集时间", "time"),
+    ],
+    "investors": [
+        ("fund_code", "基金代码", "text"), ("data_date", "数据日期", "date"),
+        ("investors", "投资者人数", "num"), ("source", "来源", "text"),
+        ("source_label", "官网原始标签", "text"),
+        ("retrieved_at", "采集时间", "time"),
+    ],
+}
+
+
+def history_records(codes=None, data_type="snapshots", *, date_from=None,
+                    date_to=None, order="desc", sort="date", page=1,
+                    page_size=50, source=None):
+    """Direct, paginated history table for the admin History tab.
+
+    Returns one clean table for the chosen business data type. Same fund +
+    same data date appears at most once (current effective version); older
+    versions remain preserved in history_archive for audit.
+    """
+    code_list = _norm_codes(None, codes)
+    dt = DATA_TYPE_ALIASES.get(str(data_type or "snapshots").strip().lower(),
+                               "snapshots")
+    date_from = _clean_date(date_from)
+    date_to = _clean_date(date_to)
+    order = "asc" if str(order or "").lower() == "asc" else "desc"
+    sort = "fund" if str(sort or "").lower() == "fund" else "date"
+    source = (source or "").strip() or None
+    try:
+        ps = int(page_size if page_size is not None else 50)
+    except (TypeError, ValueError):
+        ps = 50
+    if ps < 0:
+        ps = 0
+    MAX_PAGE = 50000
+    truncated = ps > MAX_PAGE
+    if truncated:
+        ps = MAX_PAGE
+    page = max(1, int(page or 1))
+    offset = (page - 1) * ps if ps > 0 else 0
+    limit_sql = "" if ps == 0 else " LIMIT ? OFFSET ?"
+    page_params = [] if ps == 0 else [ps, offset]
+    ord_sql = "ASC" if order == "asc" else "DESC"
+
+    cols = TYPE_COLUMNS[dt]
+    out = {
+        "data_type": dt, "columns": [{"key": k, "label": lab, "type": typ}
+                                     for k, lab, typ in cols],
+        "rows": [], "total": 0, "page": page, "page_size": ps,
+        "pages": 1, "order": order, "sort": sort,
+        "codes": code_list, "date_from": date_from, "date_to": date_to,
+        "unknown_codes": [], "truncated": truncated,
+        "counts": {}, "funds": [], "type_label": {
+            "snapshots": "每日基金数据快照", "nav": "历史净值",
+            "size": "历史规模", "returns": "历史收益率",
+            "investors": "历史投资者人数",
+        }[dt],
+    }
+
+    with db() as con:
+        funds = list_funds(con, active_only=False)
+        out["funds"] = [{"code": f["code"], "name": _display(f)} for f in funds]
+        valid_codes = {f["code"] for f in funds}
+        unknown = [c for c in code_list if c not in valid_codes]
+        out["unknown_codes"] = unknown
+        code_list = [c for c in code_list if c in valid_codes]
+        if unknown and not code_list:
+            return out
+        out["codes"] = code_list
+        fids = []
+        if code_list:
+            q = ",".join(["?"] * len(code_list))
+            fids = [r["id"] for r in con.execute(
+                "SELECT id FROM funds WHERE code IN (" + q + ")", code_list)]
+
+        def fund_clause(alias):
+            if not fids:
+                return None, []
+            return (alias + " IN (" + ",".join(["?"] * len(fids)) + ")",
+                    list(fids))
+
+        def common_archive_where():
+            w, p = ["h.is_current=1"], []
+            if fids:
+                clause, params = fund_clause("h.fund_id")
+                w.append(clause); p.extend(params)
+            if date_from:
+                w.append("h.data_date>=?"); p.append(date_from)
+            if date_to:
+                w.append("h.data_date<=?"); p.append(date_to)
+            if source:
+                w.append("h.source LIKE ?"); p.append("%" + source + "%")
+            return w, p
+
+        def order_sql(date_col, code_col):
+            if sort == "fund":
+                return " ORDER BY " + code_col + " " + ord_sql + ", " + date_col + " " + ord_sql
+            return " ORDER BY " + date_col + " " + ord_sql + ", " + code_col + " ASC"
+
+        if dt == "snapshots":
+            w, p = ["COALESCE(s.is_current,1)=1"], []
+            if fids:
+                clause, params = fund_clause("s.fund_id")
+                w.append(clause); p.extend(params)
+            if date_from:
+                w.append("s.data_date>=?"); p.append(date_from)
+            if date_to:
+                w.append("s.data_date<=?"); p.append(date_to)
+            if source:
+                w.append("s.source LIKE ?"); p.append("%" + source + "%")
+            where = " AND ".join(w)
+            out["total"] = con.execute(
+                "SELECT COUNT(*) FROM snapshots s WHERE " + where, p).fetchone()[0]
+            out["rows"] = [dict(r) for r in con.execute(
+                "SELECT f.code AS fund_code,s.data_date,s.last_price,s.total_value,"
+                "s.shares,s.investors,s.market_share,s.category_degree,"
+                "s.daily_return,s.monthly_return,s.ytd_return,s.yearly_return,"
+                "s.source,s.retrieved_at,COALESCE(s.version,1) AS version "
+                "FROM snapshots s JOIN funds f ON f.id=s.fund_id WHERE " + where +
+                order_sql("s.data_date", "f.code") + limit_sql,
+                (*p, *page_params))]
+
+        elif dt == "nav":
+            w, p = ["COALESCE(n.caliber,'unit_nav')='unit_nav'"], []
+            if fids:
+                clause, params = fund_clause("n.fund_id")
+                w.append(clause); p.extend(params)
+            if date_from:
+                w.append("n.nav_date>=?"); p.append(date_from)
+            if date_to:
+                w.append("n.nav_date<=?"); p.append(date_to)
+            if source:
+                w.append("n.source LIKE ?"); p.append("%" + source + "%")
+            where = " AND ".join(w)
+            out["total"] = con.execute(
+                "SELECT COUNT(*) FROM nav_history n WHERE " + where, p).fetchone()[0]
+            out["rows"] = [dict(r) for r in con.execute(
+                "SELECT f.code AS fund_code,n.nav_date AS data_date,"
+                "n.nav_value,n.source,n.origin,"
+                "COALESCE(n.caliber,'unit_nav') AS caliber,n.retrieved_at "
+                "FROM nav_history n JOIN funds f ON f.id=n.fund_id WHERE " + where +
+                order_sql("n.nav_date", "f.code") + limit_sql,
+                (*p, *page_params))]
+
+        elif dt == "size":
+            w, p = common_archive_where()
+            w.append("h.field_key IN ('total_value','shares')")
+            where = " AND ".join(w)
+            base = ("FROM history_archive h WHERE " + where +
+                    " GROUP BY h.fund_code,h.data_date")
+            out["total"] = con.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 " + base + ")", p).fetchone()[0]
+            rows = [dict(r) for r in con.execute(
+                "SELECT h.fund_code,h.data_date,"
+                "MAX(CASE WHEN h.field_key='total_value' THEN h.normalized_value END) AS total_value,"
+                "MAX(CASE WHEN h.field_key='shares' THEN h.normalized_value END) AS shares,"
+                "COALESCE(MAX(CASE WHEN h.field_key='total_value' THEN h.source END),MAX(h.source)) AS source,"
+                "COALESCE(MAX(CASE WHEN h.field_key='total_value' THEN h.source_label END),MAX(h.source_label)) AS source_label,"
+                "MAX(h.retrieved_at) AS retrieved_at "
+                + base + order_sql("h.data_date", "h.fund_code") + limit_sql,
+                (*p, *page_params))]
+            out["rows"] = rows
+
+        elif dt == "returns":
+            w, p = common_archive_where()
+            w.append("h.field_key IN ('daily_return','monthly_return','ytd_return','yearly_return')")
+            where = " AND ".join(w)
+            base = ("FROM history_archive h WHERE " + where +
+                    " GROUP BY h.fund_code,h.data_date")
+            out["total"] = con.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 " + base + ")", p).fetchone()[0]
+            rows = [dict(r) for r in con.execute(
+                "SELECT h.fund_code,h.data_date,"
+                "MAX(CASE WHEN h.field_key='daily_return' THEN h.normalized_value END) AS daily_return,"
+                "MAX(CASE WHEN h.field_key='monthly_return' THEN h.normalized_value END) AS monthly_return,"
+                "MAX(CASE WHEN h.field_key='ytd_return' THEN h.normalized_value END) AS ytd_return,"
+                "MAX(CASE WHEN h.field_key='yearly_return' THEN h.normalized_value END) AS yearly_return,"
+                "COALESCE(MAX(CASE WHEN h.field_key='daily_return' THEN h.source END),MAX(h.source)) AS source,"
+                "COALESCE(MAX(CASE WHEN h.field_key='daily_return' THEN h.source_label END),MAX(h.source_label)) AS source_label,"
+                "MAX(h.retrieved_at) AS retrieved_at "
+                + base + order_sql("h.data_date", "h.fund_code") + limit_sql,
+                (*p, *page_params))]
+            out["rows"] = rows
+
+        elif dt == "investors":
+            w, p = common_archive_where()
+            w.append("h.field_key='investors'")
+            where = " AND ".join(w)
+            out["total"] = con.execute(
+                "SELECT COUNT(*) FROM history_archive h WHERE " + where, p).fetchone()[0]
+            out["rows"] = [dict(r) for r in con.execute(
+                "SELECT h.fund_code,h.data_date,h.normalized_value AS investors,"
+                "h.source,h.source_label,h.retrieved_at "
+                "FROM history_archive h WHERE " + where +
+                order_sql("h.data_date", "h.fund_code") + limit_sql,
+                (*p, *page_params))]
+
+        # per-type counts for the selected fund/date scope (for quick overview)
+        counts = {}
+        w, p = ["COALESCE(s.is_current,1)=1"], []
+        if fids:
+            clause, params = fund_clause("s.fund_id")
+            w.append(clause); p.extend(params)
+        if date_from:
+            w.append("s.data_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("s.data_date<=?"); p.append(date_to)
+        counts["snapshots"] = con.execute(
+            "SELECT COUNT(*) FROM snapshots s WHERE " + " AND ".join(w), p).fetchone()[0]
+        w, p = ["COALESCE(n.caliber,'unit_nav')='unit_nav'"], []
+        if fids:
+            clause, params = fund_clause("n.fund_id")
+            w.append(clause); p.extend(params)
+        if date_from:
+            w.append("n.nav_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("n.nav_date<=?"); p.append(date_to)
+        counts["nav"] = con.execute(
+            "SELECT COUNT(*) FROM nav_history n WHERE " + " AND ".join(w), p).fetchone()[0]
+        for key, fks in (("size", ("total_value", "shares")),
+                         ("returns", ("daily_return", "monthly_return",
+                                      "ytd_return", "yearly_return")),
+                         ("investors", ("investors",))):
+            w, p = common_archive_where()
+            w.append("h.field_key IN (" + ",".join(["?"] * len(fks)) + ")")
+            p.extend(fks)
+            counts[key] = con.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM history_archive h WHERE " +
+                " AND ".join(w) + " GROUP BY h.fund_code,h.data_date)", p).fetchone()[0]
+        out["counts"] = counts
+        if ps > 0:
+            out["pages"] = max(1, (out["total"] + ps - 1) // ps)
+        else:
+            out["pages"] = 1
+        if page > out["pages"] and out["total"] > 0:
+            out["page"] = out["pages"]
     return out
 
 

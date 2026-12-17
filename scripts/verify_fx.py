@@ -3,7 +3,7 @@
     python scripts/verify_fx.py
 
 It re-downloads https://www.tcmb.gov.tr/kurlar/today.xml, reads the same
-ForexSelling value the collector uses, compares it with the newest row in
+ForexBuying value the collector uses, compares it with the newest row in
 `fx_rates`, checks the series for duplicates / non-positive values / weekday
 gaps, and writes reports/FX_核对.md.
 """
@@ -36,24 +36,24 @@ def main() -> int:
         return 1
     last = rows[-1]
     prev = rows[-2] if len(rows) > 1 else None
-    chg = ((last["usd_sell"] / prev["usd_sell"] - 1) * 100) if prev else None
+    chg = ((last["usd_buy"] / prev["usd_buy"] - 1) * 100) if prev else None
     dates = [r["rate_date"] for r in rows]
     dup = len(dates) - len(set(dates))
-    nonpos = sum(1 for r in rows if not r["usd_sell"] or r["usd_sell"] <= 0)
+    nonpos = sum(1 for r in rows if not r["usd_buy"] or r["usd_buy"] <= 0)
     same = bool(live and live["rate_date"] == last["rate_date"]
-                and abs(live["usd_sell"] - last["usd_sell"]) < 1e-9)
+                and abs(live["usd_buy"] - last["usd_buy"]) < 1e-9)
     bj = datetime.now(ZoneInfo(C.TIMEZONE)).strftime("%Y-%m-%d %H:%M:%S")
 
     lines = [
         "# CBRT USD/TRY 核对报告", "",
         f"- 核对执行时间（北京时间 UTC+8）：{bj}",
         f"- 数据来源：CBRT 官方公报 https://www.tcmb.gov.tr/kurlar/today.xml",
-        "- 口径：Döviz Satış / ForexSelling（外汇卖出价），不使用现钞价、银行报价或第三方中间价", "",
+        "- 口径：Döviz Alış / ForexBuying（外汇买入价），不使用现钞价、银行报价或第三方中间价", "",
         "## 1. 最新汇率核对", "",
         "| 项目 | CBRT 官网 | 系统数据库 | 是否一致 |", "|---|---|---|---|",
         f"| 公报日期 | {live['rate_date'] if live else '—'} | {last['rate_date']} | "
         f"{'一致' if same or not live else '不一致'} |",
-        f"| USD/TRY 卖出价 | {live['usd_sell'] if live else '—'} | {last['usd_sell']} | "
+        f"| USD/TRY 买入价 | {live['usd_buy'] if live else '—'} | {last['usd_buy']} | "
         f"{'一致' if same else ('官网尚未发布新公报，展示最近已公布交易日' if live else '官网不可达')} |",
         f"| 公报编号 | {live['bulletin_no'] if live else '—'} | {last['bulletin_no']} | — |", "",
         "## 2. 序列完整性", "",
@@ -63,14 +63,14 @@ def main() -> int:
         f"| 最新日期 | {last['rate_date']} |",
         f"| 重复日期 | {dup} |",
         f"| 非正值 | {nonpos} |",
-        f"| 前一日汇率 | {prev['usd_sell'] if prev else '—'}（{prev['rate_date'] if prev else '—'}）|",
+        f"| 前一日汇率 | {prev['usd_buy'] if prev else '—'}（{prev['rate_date'] if prev else '—'}）|",
         f"| 当日涨跌 | {('%.4f%%' % chg) if chg is not None else '—'} |",
         f"| 插值/模拟点 | 0 |", "",
         "## 3. 最近 10 个官方交易日", "",
-        "| 日期 | USD/TRY 卖出价 | 公报 |", "|---|---|---|",
+        "| 日期 | USD/TRY 买入价 | 公报 |", "|---|---|---|",
     ]
     for r in rows[-10:][::-1]:
-        lines.append(f"| {r['rate_date']} | {r['usd_sell']:.4f} | {r['bulletin_no'] or '—'} |")
+        lines.append(f"| {r['rate_date']} | {r['usd_buy']:.4f} | {r['bulletin_no'] or '—'} |")
     lines += ["", "## 4. 结论", "",
               f"- 数据库最新汇率与 CBRT 最新公报{'完全一致' if same else '以最近已公布交易日为准'}；",
               "- 序列仅含 CBRT 官方公报日，无重复、无非正值、无插值。", ""]

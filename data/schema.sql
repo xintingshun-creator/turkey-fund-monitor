@@ -173,8 +173,8 @@ CREATE TABLE IF NOT EXISTS fund_collection_status (
 -- bulletin date (Istanbul), NEVER the Beijing calendar date.
 CREATE TABLE IF NOT EXISTS fx_rates (
     rate_date    TEXT PRIMARY KEY,          -- YYYY-MM-DD, CBRT bulletin date
-    usd_sell     REAL NOT NULL,
-    usd_buy      REAL,
+    usd_buy      REAL NOT NULL,             -- authoritative: ForexBuying (Döviz Alış)
+    usd_sell     REAL,                      -- secondary audit only: ForexSelling
     unit         INTEGER NOT NULL DEFAULT 1,
     bulletin_no  TEXT,
     source       TEXT NOT NULL DEFAULT 'CBRT',

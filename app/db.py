@@ -227,6 +227,39 @@ def _ensure_columns(con):
         con.execute("ALTER TABLE snapshots ADD COLUMN supersedes_id INTEGER")
 
 
+def _migrate_fx_caliber(con):
+    """V4.3: make ForexBuying (usd_buy) the primary FX column.
+
+    Older databases declared usd_sell NOT NULL and usd_buy nullable. All
+    historical rows already carry the official ForexBuying value, so the table
+    is rebuilt in place preserving every date/row; no history is dropped.
+    """
+    cols = {r["name"]: dict(r) for r in con.execute("PRAGMA table_info(fx_rates)")}
+    if not cols:
+        return
+    buy = cols.get("usd_buy") or {}
+    sell = cols.get("usd_sell") or {}
+    if buy.get("notnull") == 1 and sell.get("notnull", 0) == 0:
+        return
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS fx_rates_v43 ("
+        "rate_date TEXT PRIMARY KEY, usd_buy REAL NOT NULL, usd_sell REAL, "
+        "unit INTEGER NOT NULL DEFAULT 1, bulletin_no TEXT, "
+        "source TEXT NOT NULL DEFAULT 'CBRT', source_url TEXT, "
+        "retrieved_at TEXT NOT NULL)"
+    )
+    con.execute("DELETE FROM fx_rates_v43")
+    con.execute(
+        "INSERT INTO fx_rates_v43(rate_date,usd_buy,usd_sell,unit,"
+        "bulletin_no,source,source_url,retrieved_at) "
+        "SELECT rate_date, COALESCE(usd_buy, usd_sell), usd_sell, unit, "
+        "bulletin_no, source, source_url, retrieved_at FROM fx_rates"
+    )
+    con.execute("DROP TABLE fx_rates")
+    con.execute("ALTER TABLE fx_rates_v43 RENAME TO fx_rates")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_fx_date ON fx_rates(rate_date DESC)")
+
+
 def _migrate_v33_nav_caliber(con):
     """One-time audit fix for Atlas BRE's mixed-caliber official series.
 
@@ -439,6 +472,7 @@ def init_db(force: bool = False) -> dict:
     with db() as con:
         con.executescript(C.SCHEMA_PATH.read_text(encoding="utf-8"))
         _ensure_columns(con)
+        _migrate_fx_caliber(con)
 
         if force:
             for table in ("snapshots", "nav_history", "overrides", "field_locks",
@@ -457,7 +491,7 @@ def init_db(force: bool = False) -> dict:
             from app.archive import backfill_archive
             archive_stats = backfill_archive(con)
             return {"created": False, "funds": len(C.MANAGER_URLS),
-                    "nav_rows": 0, "db": str(C.DB_PATH), "version": "4.2",
+                    "nav_rows": 0, "db": str(C.DB_PATH), "version": "4.3",
                     "archive": archive_stats}
 
         seed = json.loads(C.SEED_PATH.read_text(encoding="utf-8"))
@@ -505,5 +539,5 @@ def init_db(force: bool = False) -> dict:
         from app.archive import backfill_archive
         archive_stats = backfill_archive(con)
         return {"created": True, "funds": len(seed["funds"]),
-                "nav_rows": nav_rows, "db": str(C.DB_PATH), "version": "4.2",
+                "nav_rows": nav_rows, "db": str(C.DB_PATH), "version": "4.3",
                 "archive": archive_stats}

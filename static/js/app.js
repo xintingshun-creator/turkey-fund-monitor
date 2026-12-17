@@ -413,7 +413,7 @@
     return '<a class="fx-src-link" href="' + esc(srcUrl) + '" ' +
       'target="_blank" rel="noopener noreferrer" ' +
       'title="打开土耳其央行官方汇率查询页面">' +
-      'CBRT 外汇卖出价（Döviz Satış） · ForexSelling ↗</a>';
+      'CBRT 外汇买入价（Döviz Alış） · ForexBuying ↗</a>';
   }
 
   function renderFx(fx) {

@@ -118,7 +118,7 @@ def main() -> int:
     check("汇率来自 CBRT 且可用", fx.get("available") is True
           and (fx_latest.get("source") or "").upper() == "CBRT",
           str(fx_latest.get("date")))
-    check("汇率口径为 Döviz Satış", "ForexSelling" in (fx.get("caliber") or ""),
+    check("汇率口径为 Döviz Alış / ForexBuying", "ForexBuying" in (fx.get("caliber") or ""),
           fx.get("caliber", ""))
     check("汇率序列无重复/无非正值", len(fx_pts) == len({p["date"] for p in fx_pts})
           and all(float(p["rate"]) > 0 for p in fx_pts), f"{len(fx_pts)} 点")
