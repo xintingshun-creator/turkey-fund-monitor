@@ -28,6 +28,8 @@
   --neg:           #97523F;
   --na:            #A3A997;
   --flat:          #6B7664;
+  --champagne:     #B9A77E;   /* low-saturation champagne accent */
+  --champagne-soft:#E8DFC9;
   --radius:        2px;
 }
 
@@ -1788,3 +1790,159 @@ body.page-monitor .plant-art{width:32px;height:45px;display:block;}
 .ir-card.ok b{color:#4F6B45;}
 .ir-card.err b{color:#8C4A3F;}
 .import-errors{margin-top:10px;padding:9px 12px;border:1px solid #D8B7AE;border-radius:3px;background:rgba(140,74,63,.05);color:#7A3F35;font-size:11px;line-height:1.7;max-height:180px;overflow:auto;}
+
+/* ===========================================================================
+   V4.4 — Historical Data workspace
+   Two calm, stacked sections (query+results / export) on the shared paper.
+   Design: warm minimalism — thin rules and whitespace instead of cards,
+   compact pill chips, deep-olive controls, a restrained champagne accent.
+   No numbered section headers, no heavy borders, no large checkboxes.
+   =========================================================================== */
+#tabHistory .hd-panel{
+  padding:2px 0 26px;
+  margin-bottom:26px;
+  border-bottom:1px solid var(--line-soft);
+}
+#tabHistory .hd-panel-export{border-bottom:0;margin-bottom:0;padding-bottom:6px;}
+/* panel heading */
+#tabHistory .hd-panel-head{margin-bottom:18px;}
+#tabHistory .hd-panel-head h2{
+  margin:0;font-size:17px;font-weight:600;letter-spacing:.01em;color:var(--ink-strong);
+  display:flex;align-items:baseline;gap:9px;
+}
+#tabHistory .hd-panel-head h2 span{font-size:12px;font-weight:400;color:var(--muted);letter-spacing:.02em;}
+#tabHistory .hd-panel-head h2::before{
+  content:"";width:3px;height:15px;background:var(--champagne);border-radius:1px;
+  display:inline-block;transform:translateY(2px);margin-right:2px;
+}
+#tabHistory .hd-panel-head p{margin:6px 0 0 14px;font-size:11.5px;color:var(--faint);line-height:1.6;}
+/* field grid */
+#tabHistory .hd-fields{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:15px 20px;
+  margin-left:14px;
+}
+#tabHistory .hd-field{min-width:0;}
+#tabHistory .hd-field-wide{grid-column:1 / -1;}
+#tabHistory .hd-lbl{
+  display:block;margin-bottom:7px;font-size:11px;font-weight:600;color:var(--ink-soft);
+  letter-spacing:.01em;
+}
+#tabHistory .hd-lbl em{font-style:normal;font-weight:400;color:var(--faint);font-size:10px;margin-left:5px;letter-spacing:.03em;}
+#tabHistory .hd-input{
+  width:100%;box-sizing:border-box;height:32px;padding:0 9px;
+  font-family:inherit;font-size:12px;color:var(--ink-strong);
+  background:rgba(247,244,236,.6);border:1px solid var(--line);border-radius:3px;
+  outline:none;transition:border-color .15s ease;
+}
+#tabHistory .hd-input:focus{border-color:var(--champagne);background:var(--white);}
+#tabHistory input[type=date].hd-input{padding-right:6px;}
+/* compact fund pills */
+#tabHistory .hd-fundline{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+#tabHistory .hd-funds{display:flex;flex-wrap:wrap;gap:6px;}
+#tabHistory .hd-fund{
+  position:relative;display:inline-flex;align-items:baseline;gap:6px;
+  padding:5px 10px;border:1px solid var(--line);border-radius:14px;
+  background:rgba(247,244,236,.5);cursor:pointer;user-select:none;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+#tabHistory .hd-fund:hover{border-color:var(--champagne);background:rgba(185,167,126,.10);}
+#tabHistory .hd-fund input{position:absolute;opacity:0;width:0;height:0;margin:0;}
+#tabHistory .hd-fund-code{font-size:11.5px;font-weight:600;letter-spacing:.03em;color:var(--ink-soft);}
+#tabHistory .hd-fund-name{font-size:10.5px;color:var(--faint);}
+#tabHistory .hd-fund.on{
+  background:var(--ink);border-color:var(--ink);
+}
+#tabHistory .hd-fund.on .hd-fund-code{color:#F7F4EC;}
+#tabHistory .hd-fund.on .hd-fund-name{color:rgba(247,244,236,.72);}
+/* inline mini tools (全选 / 清空) */
+#tabHistory .hd-minitools{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;}
+#tabHistory .hd-minitools button{
+  font-family:inherit;font-size:10.5px;color:var(--ink-soft);background:none;border:0;
+  padding:2px 0;cursor:pointer;border-bottom:1px solid transparent;
+}
+#tabHistory .hd-minitools button:hover{color:var(--ink-strong);border-bottom-color:var(--champagne);}
+#tabHistory .hd-dot{color:var(--line);font-size:11px;}
+#tabHistory .hd-tip{font-size:10.5px;color:var(--faint);margin-left:6px;}
+/* dataset chips (export) */
+#tabHistory .hd-datasets{display:flex;flex-wrap:wrap;gap:7px 9px;}
+#tabHistory .hd-dset{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;
+  border:1px solid var(--line);border-radius:3px;background:rgba(247,244,236,.5);
+  font-size:11px;color:var(--ink-soft);cursor:pointer;user-select:none;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+#tabHistory .hd-dset input{margin:0;width:12px;height:12px;accent-color:var(--ink);}
+#tabHistory .hd-dset:hover{border-color:var(--champagne);}
+#tabHistory .hd-dset.on{background:rgba(65,76,59,.07);border-color:var(--ink-soft);color:var(--ink-strong);}
+/* actions / buttons */
+#tabHistory .hd-actions{display:flex;align-items:center;gap:9px;margin:18px 0 0 14px;}
+#tabHistory .hd-btn{
+  font-family:inherit;font-size:11.5px;font-weight:500;letter-spacing:.02em;
+  padding:7px 18px;border-radius:3px;border:1px solid var(--ink);cursor:pointer;
+  background:var(--ink);color:#F7F4EC;transition:background .15s ease,color .15s ease,border-color .15s ease;
+}
+#tabHistory .hd-btn:hover{background:var(--ink-strong);border-color:var(--ink-strong);}
+#tabHistory .hd-btn.ghost{background:transparent;color:var(--ink-soft);border-color:var(--line);}
+#tabHistory .hd-btn.ghost:hover{border-color:var(--ink-soft);color:var(--ink-strong);background:rgba(65,76,59,.04);}
+#tabHistory .hd-btn.subtle{background:transparent;color:var(--muted);border-color:var(--line-soft);font-size:11px;padding:6px 13px;}
+#tabHistory .hd-btn.subtle:hover{border-color:var(--champagne);color:var(--ink-soft);}
+#tabHistory .hd-act-sep{width:1px;height:18px;background:var(--line);margin:0 4px;}
+#tabHistory .hd-actions-export{margin-top:20px;}
+/* divider between query controls and results */
+#tabHistory .hd-divider{height:1px;background:var(--line-soft);margin:22px 14px 18px;}
+/* results meta */
+#tabHistory .hd-results-meta{
+  display:flex;align-items:center;gap:11px;flex-wrap:wrap;
+  margin:0 14px 12px;
+}
+#tabHistory .hd-type-tag{
+  font-size:11px;font-weight:600;color:var(--ink-strong);
+  padding:4px 10px;border:1px solid var(--champagne-soft);
+  background:rgba(185,167,126,.12);border-radius:3px;
+}
+#tabHistory .hd-meta-txt{font-size:11px;color:var(--faint);}
+/* results table */
+#tabHistory .hd-tablewrap{overflow-x:auto;margin:0 14px;border:1px solid var(--line-soft);border-radius:3px;}
+#tabHistory .hd-table{width:100%;border-collapse:collapse;font-size:11.5px;}
+#tabHistory .hd-table th{
+  position:sticky;top:0;text-align:left;white-space:nowrap;
+  padding:9px 12px;background:rgba(232,223,201,.5);
+  color:var(--ink-soft);font-weight:600;font-size:10.5px;letter-spacing:.02em;
+  border-bottom:1px solid var(--line);
+}
+#tabHistory .hd-table td{
+  padding:8px 12px;color:var(--ink-soft);border-bottom:1px solid var(--line-soft);white-space:nowrap;
+}
+#tabHistory .hd-table tbody tr:last-child td{border-bottom:0;}
+#tabHistory .hd-table tbody tr:nth-child(even){background:rgba(247,244,236,.35);}
+#tabHistory .hd-table td.val,#tabHistory .hd-table td.num{
+  text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";color:var(--ink-strong);
+}
+#tabHistory .hd-empty{
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:34px 10px;color:var(--faint);font-size:12px;
+}
+#tabHistory .hd-empty-mark{font-size:26px;color:var(--champagne);line-height:1;}
+/* pager */
+#tabHistory .hd-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 14px 0;}
+#tabHistory .hd-pagebtn{
+  width:27px;height:27px;line-height:1;font-size:16px;
+  border:1px solid var(--line);border-radius:3px;background:rgba(247,244,236,.6);
+  color:var(--ink-soft);cursor:pointer;
+}
+#tabHistory .hd-pagebtn:hover:not(:disabled){border-color:var(--ink-soft);color:var(--ink-strong);}
+#tabHistory .hd-pagebtn:disabled{opacity:.35;cursor:default;}
+#tabHistory .hd-pagestat{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums;}
+/* export footnote */
+#tabHistory .hd-footnote{margin:14px 14px 0;font-size:10.5px;color:var(--faint);line-height:1.7;}
+/* responsive */
+@media (max-width:900px){
+  #tabHistory .hd-fields{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:560px){
+  #tabHistory .hd-fields{grid-template-columns:1fr;}
+  #tabHistory .hd-actions{margin-left:0;}
+  #tabHistory .hd-fundline{gap:8px;}
+}
