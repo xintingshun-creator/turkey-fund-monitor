@@ -170,13 +170,13 @@
         "</td><td class='val num'>" + esc(date) + "</td><td>" + esc(when) +
         "</td><td>" + esc(st) + "</td><td>" + esc(m.note || "") + "</td></tr>";
     }).join("");
-    return '<div class="admin-section"><div class="asec-head">' +
-      '<div class="asec-title">字段来源 / Field Provenance &nbsp;·&nbsp; ' + esc(f.code) + '</div>' +
-      '<div class="asec-note">逐字段记录来源、官网原始标签、数据日期、采集时间与状态</div></div>' +
-      '<div class="scroll-x"><table class="grid"><thead><tr><th>字段</th><th>来源</th>' +
+    return '<section class="hd-panel hd-panel-last"><div class="hd-panel-head">' +
+      '<h2>Field Provenance <span>/ 字段来源 · ' + esc(f.code) + '</span></h2>' +
+      '<p>逐字段记录来源、官网原始标签、数据日期、采集时间与状态 — 只读，供核对。</p></div>' +
+      '<div class="hd-tablewrap"><table class="hd-table"><thead><tr><th>字段</th><th>来源</th>' +
       '<th>官网原始标签</th><th>数据日期</th><th>采集时间</th><th>状态</th><th>说明</th>' +
       '</tr></thead><tbody>' + (rows || '<tr><td colspan="7">暂无记录</td></tr>') +
-      '</tbody></table></div></div>';
+      '</tbody></table></div></section>';
   }
 
   function renderEdit() {
@@ -188,54 +188,79 @@
       var raw = val(f.data[k]);
       var type = k === "data_date" ? "date" : (k === "category_degree" ? "text" : "number");
       var shown = (type === "number" && raw !== "") ? numFmt(raw) : (raw === "" ? "—" : raw);
-      return '<tr><td>' + esc(labels[k] || k) + "</td>" +
-        '<td class="val num">' + esc(shown) + "</td>" +
-        '<td><input class="cell" data-field="' + k + '" data-original="' + esc(raw) +
-          '" type="' + type + '"' + (type === "number" ? ' step="any"' : "") +
-          ' value="' + esc(raw) + '"></td>' +
-        '<td><button class="lock-badge' + (locked ? " on" : "") + '" data-lock="' + k +
-          '" data-locked="' + (locked ? "1" : "0") + '">' + (locked ? "已锁定" : "未锁定") +
-          "</button></td></tr>";
+      return '<tr class="we-row' + (locked ? " locked" : "") + '">' +
+        '<td class="we-fname">' + esc(labels[k] || k) + "</td>" +
+        '<td class="we-current num">' + esc(shown) + "</td>" +
+        '<td class="we-new"><input class="hd-input we-input" data-field="' + k +
+          '" data-original="' + esc(raw) + '" type="' + type + '"' +
+          (type === "number" ? ' step="any"' : "") + ' value="' + esc(raw) + '"></td>' +
+        '<td class="we-state"><button class="we-lock' + (locked ? " on" : "") +
+          '" data-lock="' + k + '" data-locked="' + (locked ? "1" : "0") +
+          '" title="' + (locked ? "点击解锁，恢复自动采集" : "点击锁定，保留手动值") + '">' +
+          (locked ? "已锁定" : "自动") + "</button></td></tr>";
     }).join("");
 
     var identity = IDENTITY_FIELDS.map(function (pair) {
       var k = pair[0];
-      return '<div class="fld"><label>' + esc(pair[1]) + '</label>' +
-        '<input class="txt" data-identity="' + k + '" data-original="' +
+      return '<div class="hd-field"><label class="hd-lbl" for="id_' + k + '">' +
+        esc(pair[1]) + '</label><input class="hd-input" id="id_' + k +
+        '" data-identity="' + k + '" data-original="' +
         esc(val(f[k])) + '" value="' + esc(val(f[k])) + '"></div>';
     }).join("");
 
     var allocRows = f.allocation.map(function (a, i) {
       return '<div class="alloc-row" data-alloc="' + i + '">' +
-        '<input class="cell" data-a="asset_class" value="' + esc(a.asset_class) + '">' +
-        '<input class="cell" data-a="percentage" type="number" step="any" value="' + esc(a.percentage) + '">' +
-        '<input class="cell" data-a="color" value="' + esc(a.color) + '">' +
-        '<button class="btn" data-del="' + i + '">×</button></div>';
+        '<input class="hd-input" data-a="asset_class" value="' + esc(a.asset_class) + '">' +
+        '<input class="hd-input" data-a="percentage" type="number" step="any" value="' + esc(a.percentage) + '">' +
+        '<input class="hd-input" data-a="color" value="' + esc(a.color) + '">' +
+        '<button class="we-del" data-del="' + i + '" aria-label="删除">×</button></div>';
     }).join("");
 
+    /* Compact fund switcher — same pill language as the history workbench. */
+    var fundChips = state.funds.map(function (x) {
+      return '<button type="button" class="hd-fund' + (x.code === currentCode ? " on" : "") +
+        '" data-ed-fund="' + esc(x.code) + '"><span class="hd-fund-code">' +
+        esc(x.code) + '</span><span class="hd-fund-name">' +
+        esc(x.display_name || x.name) + "</span></button>";
+    }).join("");
+
+    var dataDate = f.data && f.data.data_date ? String(f.data.data_date).slice(0, 10) : "—";
+    var changeCount = 0;
+
     $("tabEdit").innerHTML =
-      '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">基金身份与官方入口 / Fund Identity & Official Links</div>' +
-        '<div class="asec-note">展示简称不会覆盖正式登记名称</div></div>' +
-      '<div class="inline-form">' + identity + '</div>' +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn primary" id="saveIdentity">保存基金身份与链接</button></div></div>' +
+      '<section class="hd-panel">' +
+      '<div class="hd-panel-head"><h2>Data Editor <span>/ 数据编辑</span></h2>' +
+      '<p>当前工作台 · <b>' + esc(f.display_name || f.name) + "</b> (" + esc(f.code) +
+      ") · 数据日期 " + esc(dataDate) +
+      "。修改后保存即锁定该字段，自动采集不再覆盖；解锁可恢复采集值。</p></div>" +
+      '<div class="hd-field hd-field-wide"><label class="hd-lbl">切换基金 <em>Fund · 点击切换工作台</em></label>' +
+      '<div class="hd-funds" id="edFunds">' + fundChips + "</div></div>" +
+      '<div class="hd-divider"></div>' +
+      '<div class="we-subhead"><span class="we-subtitle">数据字段</span>' +
+      '<em>Data Fields</em><span class="we-subnote">浅色为采集值；修改后高亮，保存生效</span></div>' +
+      '<div class="hd-tablewrap"><table class="hd-table we-table"><thead><tr>' +
+      '<th>字段 Field</th><th>当前值（采集）</th><th>手动新值 New Value</th><th>状态</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="hd-actions"><button class="hd-btn primary" id="saveFields">保存修改并锁定</button>' +
+      '<button class="hd-btn ghost" id="resetFields">撤销改动</button>' +
+      '<span class="we-change" id="weChange"></span></div>' +
+      "</section>" +
 
-      '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">数据字段 / Data Fields &nbsp;·&nbsp; ' + esc(f.code) + '</div>' +
-        '<div class="asec-note">保存后自动锁定；解锁将恢复自动采集值</div></div>' +
-      '<div class="scroll-x"><table class="grid"><thead><tr><th>字段 Field</th><th>当前值</th>' +
-      '<th style="width:30%">新值 New Value</th><th>手动锁定</th></tr></thead><tbody>' + rows +
-      '</tbody></table></div><div class="btn-row" style="margin-top:12px">' +
-      '<button class="btn primary" id="saveFields">保存修改并锁定</button></div></div>' +
+      '<section class="hd-panel"><div class="hd-panel-head">' +
+      '<h2>Identity & Official Links <span>/ 身份与官方入口</span></h2>' +
+      '<p>展示简称不会覆盖正式登记名称；官方链接仅作披露，不影响数值采集。</p></div>' +
+      '<div class="hd-fields">' + identity + "</div>" +
+      '<div class="hd-actions"><button class="hd-btn primary" id="saveIdentity">保存身份与链接</button></div>' +
+      "</section>" +
 
-      '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">资产配置 / Asset Allocation</div>' +
-        '<div class="asec-note">分类名称按来源官网原文填写，不为凑满 100% 调整数据</div></div>' +
-      '<div class="alloc-row" style="font-size:10px;color:var(--faint)"><span>资产类别</span>' +
-        '<span>占比 %</span><span>颜色</span><span></span></div>' +
-      '<div id="allocList">' + allocRows + '</div>' +
-      '<div class="btn-row" style="margin-top:10px"><button class="btn" id="addAlloc">＋ 新增一行</button>' +
-      '<button class="btn primary" id="saveAlloc">保存资产配置</button></div></div>' +
+      '<section class="hd-panel"><div class="hd-panel-head">' +
+      '<h2>Asset Allocation <span>/ 资产配置</span></h2>' +
+      '<p>分类名称按官网原文填写，不为凑满 100% 而调整数据。</p></div>' +
+      '<div class="we-alloc-head"><span>资产类别</span><span>占比 %</span><span>颜色</span><span></span></div>' +
+      '<div id="allocList">' + allocRows + "</div>" +
+      '<div class="hd-actions"><button class="hd-btn" id="addAlloc">＋ 新增一行</button>' +
+      '<button class="hd-btn primary" id="saveAlloc">保存资产配置</button></div>' +
+      "</section>" +
 
       provenanceHTML(f);
 
@@ -243,6 +268,47 @@
   }
 
   function bindEdit() {
+    /* Fund switcher */
+    $("edFunds").querySelectorAll("[data-ed-fund]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        currentCode = btn.dataset.edFund;
+        histFilter.codes = [currentCode];
+        histFilter.page = 1;
+        if (!exportSel.touched) exportSel.codes = [currentCode];
+        fundList();
+        renderEdit();
+        if (activeTab === "history") renderHistory();
+      });
+    });
+
+    /* Live edit state: mark changed rows and keep a running count. */
+    function syncChanges() {
+      var inputs = $("tabEdit").querySelectorAll("[data-field]");
+      var n = 0;
+      inputs.forEach(function (el) {
+        var changed = String(el.value) !== String(el.dataset.original);
+        el.classList.toggle("changed", changed);
+        el.closest(".we-row").classList.toggle("changed", changed);
+        if (changed) n++;
+      });
+      var badge = $("weChange");
+      if (badge) badge.textContent = n ? (n + " 处未保存") : "";
+    }
+    $("tabEdit").querySelectorAll("[data-field]").forEach(function (el) {
+      el.addEventListener("input", syncChanges);
+      el.addEventListener("change", syncChanges);
+    });
+    syncChanges();
+
+    /* Undo all unsaved data-field edits back to their collected values. */
+    $("resetFields").addEventListener("click", function () {
+      $("tabEdit").querySelectorAll("[data-field]").forEach(function (el) {
+        el.value = el.dataset.original;
+      });
+      syncChanges();
+      msg("已撤销未保存的字段改动", "ok");
+    });
+
     $("saveIdentity").addEventListener("click", async function () {
       var f = cur(), target = currentCode;
       try {
@@ -704,51 +770,94 @@
   async function renderRuns() {
     if (!$("tabRuns")) return;
     try {
-      var j = await api("/api/admin/runs?limit=20");
-      var rows = j.runs.map(function (r) {
-        var st = { success: "新数据已写入", partial: "部分成功", failed: "采集失败",
-                   unchanged: "采集成功 · 官方数据未变化", no_data: "官方尚未发布新数据",
-                   running: "运行中", seed: "初始化" }[r.status] || r.status;
-        return "<tr><td>" + esc(cnTime(r.started_at)) + "</td><td>" + esc(r.trigger) +
-          "</td><td>" + esc(st) + "</td><td class='val num'>" + r.funds_ok +
-          " / " + r.funds_failed + "</td><td>" + esc(runDetail(r.details)) + "</td><td>" +
-          esc(r.message || "") + "</td></tr>";
+      var j = await api("/api/admin/runs?limit=30");
+      // /api/admin/runs only returns the status KEY; the full status object
+      // (with per-fund collection) is already loaded into global `state.status`.
+      var st = (state && state.status) || {};
+      var coll = st.collection || [];
+
+      /* Status label -> friendly tone and glyph. */
+      var statusInfo = {
+        success: ["新数据已写入", "good", "＋"],
+        partial: ["部分成功", "warn", "◐"],
+        unchanged: ["采集成功 · 官方未变化", "calm", "＝"],
+        no_data: ["官方尚未发布新数据", "calm", "○"],
+        failed: ["采集失败", "bad", "✗"],
+        running: ["正在更新", "warn", "◌"],
+        none: ["尚未更新", "calm", "—"],
+        seed: ["初始化数据", "calm", "·"]
+      };
+      function info(key) { return statusInfo[key] || [key || "—", "calm", "·"]; }
+
+      /* ---- top: overview ---- */
+      var overall = info(st.status);
+      var okCount = coll.filter(function (c) {
+        return c.last_attempt_status === "updated" || c.last_attempt_status === "success" ||
+               c.last_attempt_status === "unchanged" || c.last_attempt_status === "no_data";
+      }).length;
+      var failCount = coll.filter(function (c) { return c.last_attempt_status === "failed"; }).length;
+      var newestDate = coll.reduce(function (m, c) {
+        return c.last_data_date && (!m || c.last_data_date > m) ? c.last_data_date : m;
+      }, "");
+      var headline =
+        '<section class="hd-panel"><div class="hd-panel-head">' +
+        '<h2>Update Status <span>/ 更新状态概览</span></h2>' +
+        '<p>所有时间均为北京时间 UTC+8；数据由云端定时任务自动采集，本页只读展示。</p></div>' +
+        '<div class="ru-overview">' +
+        '<div class="ru-ov-item"><span class="ru-ov-label">最近写入时间</span>' +
+        '<span class="ru-ov-value">' + esc(st.last_update || "—") + "</span></div>" +
+        '<div class="ru-ov-item"><span class="ru-ov-label">运行状态</span>' +
+        '<span class="ru-ov-value ru-' + overall[1] + '">' + esc(overall[0]) + "</span></div>" +
+        '<div class="ru-ov-item"><span class="ru-ov-label">数据覆盖</span>' +
+        '<span class="ru-ov-value">' + okCount + " / " + (coll.length || 9) + " 只正常</span></div>" +
+        '<div class="ru-ov-item"><span class="ru-ov-label">最新数据日期</span>' +
+        '<span class="ru-ov-value">' + esc(newestDate || "—") + "</span></div>" +
+        "</div>" +
+        (failCount ? '<p class="ru-alert">⚠ 有 ' + failCount +
+          " 只基金最近一次采集失败，详见下方明细。</p>" : "") +
+        '<p class="hd-footnote">采集成功但官网未变化（＝）、官方尚未发布（○）均不改写旧数据，也不推进更新时间；' +
+        "只有真实写入（＋）才推进「最近写入时间」。</p></section>";
+
+      /* ---- middle: per-fund status, a tight list (not cards) ---- */
+      var fundRows = coll.map(function (c) {
+        var si = info(c.last_attempt_status);
+        var err = c.last_error ? '<span class="ru-err" title="' + esc(c.last_error) + '">!</span>' : "";
+        return '<div class="ru-fund"><span class="ru-code">' + esc(c.code) + "</span>" +
+          '<span class="ru-name">' + esc(c.display_name || c.name || "") + "</span>" +
+          '<span class="ru-glyph ru-' + si[1] + '">' + si[2] + "</span>" +
+          '<span class="ru-fdate">' + esc(c.last_data_date || "—") + "</span>" +
+          '<span class="ru-ftime">' + esc(cnTime(c.last_attempt_at)) + "</span>" + err + "</div>";
       }).join("");
-      $("tabRuns").innerHTML =
-        '<div class="admin-section"><div class="asec-head">' +
-        '<div class="asec-title">手动更新 / Manual Update</div>' +
-        '<div class="run-status"><span class="status-chip s-' + esc(j.status) + '">' +
-        (j.running ? "正在运行" : "空闲") + '</span>' +
-        '<button class="btn primary" id="doUpdate">立即更新一次</button></div></div>' +
-        '<div class="hint">所有系统时间均为北京时间 UTC+8。「系统最近更新」只在实际采集、校验并写入数据库后推进；' +
-        '采集成功但官网数据未变化（＝）、官方尚未发布新数据（○）、采集失败（✗）均不改写旧数据，也不推进更新时间（＋ 表示真实写入）。</div></div>' +
-        '<div class="admin-section"><div class="asec-title">运行日志 / Update Runs</div>' +
-        '<div class="scroll-x" style="margin-top:10px"><table class="grid"><thead><tr>' +
-        '<th>开始时间（北京时间）</th><th>触发方式</th><th>状态</th><th>成功 / 失败</th>' +
-        '<th>逐基金结果</th><th>说明</th></tr></thead><tbody>' + rows +
-        "</tbody></table></div></div>";
-      $("doUpdate").addEventListener("click", async function () {
-        var btn = this;
-        btn.disabled = true; btn.textContent = "正在更新…";
-        try {
-          await api("/api/admin/update", { method: "POST" });
-          var tries = 0;
-          var timer = setInterval(async function () {
-            tries++;
-            try {
-              var s = await api("/api/admin/runs?limit=1");
-              if (!s.running || tries > 40) {
-                clearInterval(timer);
-                await refresh();
-                msg("更新任务已结束，请查看日志", "ok");
-              }
-            } catch (e) { clearInterval(timer); }
-          }, 1500);
-        } catch (e) {
-          btn.disabled = false; btn.textContent = "立即更新一次";
-          msg(e.message, "err");
-        }
-      });
+      var middle =
+        '<section class="hd-panel"><div class="hd-panel-head">' +
+        '<h2>Fund Coverage <span>/ 基金更新情况</span></h2>' +
+        '<p>九只基金最近一次采集结果、数据日期与采集时间 — 一目了然。</p></div>' +
+        '<div class="ru-fund-head"><span>代码</span><span>名称</span><span>结果</span>' +
+        '<span>数据日期</span><span>采集时间</span><span></span></div>' +
+        '<div class="ru-funds">' + (fundRows || '<div class="hd-empty">暂无采集记录</div>') +
+        "</div></section>";
+
+      /* ---- bottom: run history ---- */
+      var rows = j.runs.map(function (r) {
+        var si = info(r.status);
+        return '<tr><td class="val num">' + esc(cnTime(r.started_at)) + "</td>" +
+          '<td>' + esc(r.trigger || "") + "</td>" +
+          '<td><span class="ru-tag ru-' + si[1] + '">' + esc(si[0]) + "</span></td>" +
+          '<td class="val num">' + r.funds_ok + " / " + r.funds_failed + "</td>" +
+          '<td>' + esc(runDetail(r.details)) + "</td>" +
+          '<td>' + esc(shortText(r.message || "", 120)) + "</td></tr>";
+      }).join("");
+      var bottom =
+        '<section class="hd-panel hd-panel-last"><div class="hd-panel-head">' +
+        '<h2>Update History <span>/ 历史更新记录</span></h2>' +
+        '<p>按时间倒序的真实采集记录，含逐基金结果与说明 — 历史日志完整保留。</p></div>' +
+        '<div class="hd-tablewrap"><table class="hd-table"><thead><tr>' +
+        '<th>开始时间</th><th>触发</th><th>状态</th><th>成功 / 失败</th>' +
+        '<th>逐基金结果</th><th>说明</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="6"><div class="hd-empty">暂无更新记录</div></td></tr>') +
+        "</tbody></table></div></section>";
+
+      $("tabRuns").innerHTML = headline + middle + bottom;
     } catch (e) { msg(e.message, "err"); }
   }
 

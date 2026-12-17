@@ -41,6 +41,125 @@
     });
   }
 
+  /* ------------------------------------------------------------------
+     Easter egg — a few leaves, rotated by China calendar date, hide a
+     small warm blessing. Deterministic per day so a leaf that lights up
+     stays clickable all day (no "randomly selected but unreachable").
+     Ordinary leaves keep the exact original ceremony. This layer never
+     changes the fall / tear / entry flow — it only adds a quiet surprise.
+     ------------------------------------------------------------------ */
+  var EGG_BLESSINGS = [
+    "愿你今日所念，皆有回响",
+    "一叶落，一念生，慢慢来也会抵达",
+    "风记得每一片叶子的方向，也记得你的努力",
+    "今天也请好好照顾自己",
+    "好运，往往藏在认真生活的细节里",
+    "你所等待的，正在向你走来",
+    "愿你手中有光，心里有风",
+    "慢一点没关系，好的事情值得等"
+  ];
+  var eggCodes = [];
+  var eggBlessing = "";
+  var eggShown = false;
+
+  function chinaDateKey() {
+    try {
+      var f = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+      });
+      var parts = f.format(new Date()).split('-');
+      return parts[0] + '-' + parts[1] + '-' + parts[2];
+    } catch (e) {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+  function seedFrom(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = (h * 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+  // Only leaves whose own centre is actually hit first (with the same pad
+  // leafAtPoint uses) qualify. This guarantees every chosen egg leaf can be
+  // clicked — never a "selected but unreachable" leaf hidden under a neighbour.
+  function clickableIndices() {
+    var boxes = leaves.map(function (l) { return l.getBoundingClientRect(); });
+    var out = [];
+    for (var i = 0; i < leaves.length; i++) {
+      var b = boxes[i];
+      var x = b.left + b.width / 2, y = b.top + b.height / 2;
+      var first = -1;
+      for (var j = 0; j < leaves.length; j++) {
+        var r = boxes[j];
+        if (x >= r.left - 9 && x <= r.right + 9 && y >= r.top - 9 && y <= r.bottom + 9) {
+          first = j; break;
+        }
+      }
+      if (first === i) out.push(i);
+    }
+    return out;
+  }
+  function pickEggIndices(seed, pool, count) {
+    pool = pool.slice();
+    var state = seed || 1;
+    function rnd() { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; }
+    for (var j = 0; j < count && j < pool.length; j++) {
+      var k = j + Math.floor(rnd() * (pool.length - j));
+      var t = pool[j]; pool[j] = pool[k]; pool[k] = t;
+    }
+    return pool.slice(0, count).sort(function (a, b) { return a - b; });
+  }
+
+  (function initEgg() {
+    if (!leaves.length) return;
+    var key = chinaDateKey();
+    var seed = seedFrom('tfm-egg-' + key);
+    var pool = clickableIndices();
+    var count = Math.min(3, pool.length);
+    var idx = pickEggIndices(seed, pool, count);
+    idx.forEach(function (i) {
+      var leaf = leaves[i];
+      if (!leaf) return;
+      leaf.classList.add('egg');
+      var code = leaf.getAttribute('data-leaf');
+      if (code !== null) eggCodes.push(code);
+    });
+    eggBlessing = EGG_BLESSINGS[seed % EGG_BLESSINGS.length];
+
+    // Dev-only preview: ?egg=preview highlights the active leaves and prints
+    // their codes. Never present for a normal visitor (no query flag).
+    var preview = /[?&]egg=preview(?:[&#]|$)/.test(window.location.search || '');
+    if (preview && scene) {
+      eggCodes.forEach(function (code) {
+        var leaf = svg.querySelector('.leaf[data-leaf="' + code + '"]');
+        if (leaf) leaf.classList.add('egg-preview');
+      });
+      var tag = document.createElement('div');
+      tag.className = 'egg-debug';
+      tag.textContent = '彩蛋测试 · 叶片 ' + eggCodes.join(' / ') + ' · 祝福：' + eggBlessing;
+      scene.appendChild(tag);
+    }
+  })();
+
+  function showEgg(leaf) {
+    if (eggShown || !scene) return;
+    eggShown = true;
+    if (leaf) leaf.classList.add('egg-flash');
+    var el = document.getElementById('eggBlessing');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'eggBlessing';
+      el.className = 'egg-blessing';
+      el.setAttribute('aria-live', 'polite');
+      scene.appendChild(el);
+    }
+    el.textContent = eggBlessing;
+    // next frame so the transition actually runs
+    requestAnimationFrame(function () { el.classList.add('show'); });
+  }
+
   function parts(el) {
     var t = el.getAttribute('transform') || '';
     var m = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(t);
@@ -425,7 +544,13 @@
     if (!locked) {
       var leaf = leafAtPoint(event.clientX, event.clientY) ||
                  nearestLeaf(event.clientX, event.clientY);
-      if (leaf) release(leaf);        // full fall → tear → dashboard
+      if (leaf) {
+        // If this is today's hidden leaf, surface the small blessing; the
+        // original fall → tear → dashboard ceremony proceeds unchanged.
+        var code = leaf.getAttribute && leaf.getAttribute('data-leaf');
+        if (code !== null && eggCodes.indexOf(code) >= 0) showEgg(leaf);
+        release(leaf);
+      }
     } else if (settled) {
       startTear();                    // clicking the settled leaf tears at once
     }
