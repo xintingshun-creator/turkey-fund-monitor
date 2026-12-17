@@ -24,14 +24,40 @@ CURRENT_COLUMNS = [
     "yearly_return", "allocation",
 ] + IDENTITY_COLUMNS
 SNAPSHOT_COLUMNS = [
-    "fund_code", "data_date", "retrieved_at", "source", "origin",
+    "fund_code", "data_date", "version", "record_type", "status", "is_current",
+    "retrieved_at", "run_id", "source", "origin",
     "last_price", "shares", "total_value", "investors", "market_share",
     "category_degree", "daily_return", "monthly_return", "ytd_return",
-    "yearly_return", "qc_flags",
+    "yearly_return", "allocation", "qc_flags",
 ]
-NAV_COLUMNS = ["fund_code", "nav_date", "nav_value", "source", "origin"]
+NAV_COLUMNS = ["fund_code", "nav_date", "nav_value", "source", "origin",
+               "caliber", "retrieved_at"]
 META_COLUMNS = ["fund_code", "field_key", "source", "source_url",
                 "source_label", "data_date", "retrieved_at", "status", "note"]
+META_HISTORY_COLUMNS = [
+    "fund_code", "field_key", "source", "source_url", "source_label",
+    "data_date", "retrieved_at", "status", "note", "raw_value", "unit",
+    "caliber", "prev_source", "prev_source_url", "prev_raw_value",
+    "prev_status", "changed", "run_id", "recorded_at",
+]
+ARCHIVE_COLUMNS = [
+    "fund_code", "field_key", "field_label", "raw_value", "normalized_value",
+    "text_value", "unit", "data_date", "source", "source_label", "caliber",
+    "retrieved_at", "version", "record_type", "is_current", "status",
+    "changed", "supersedes_id", "origin", "run_id", "note", "qc_flags",
+]
+EVENT_COLUMNS = [
+    "id", "run_id", "module", "fund_code", "attempt_at", "status", "data_date",
+    "source", "source_url", "fields_collected", "fields_changed",
+    "nav_points_added", "snapshot_id", "error", "message", "details",
+]
+RUN_COLUMNS = ["id", "started_at", "finished_at", "status", "trigger",
+               "funds_ok", "funds_failed", "message", "details"]
+UPDATE_RECORD_COLUMNS = [
+    "record_kind", "run_id", "module", "fund_code", "attempt_at", "finished_at",
+    "status", "data_date", "source", "fields_collected", "fields_changed",
+    "nav_points_added", "error", "message", "details",
+]
 
 ALIASES = {
     "fund_code": "fund_code", "code": "fund_code", "基金代码": "fund_code",
@@ -69,10 +95,63 @@ ALIASES = {
 }
 
 
-def _datasets():
+def _norm_filters(filters=None):
+    f = filters or {}
+    code = str(f.get("code") or "").strip().upper() or None
+    field = str(f.get("field") or "").strip() or None
+    date_from = str(f.get("date_from") or "").strip()[:10] or None
+    date_to = str(f.get("date_to") or "").strip()[:10] or None
+    source = str(f.get("source") or "").strip() or None
+    record_type = str(f.get("record_type") or "").strip() or None
+    status = str(f.get("status") or "").strip() or None
+    return {"code": code, "field": field, "date_from": date_from,
+            "date_to": date_to, "source": source, "record_type": record_type,
+            "status": status}
+
+
+def _archive_label(field_key):
+    from app.archive import DEFAULT_LABELS
+    return C.FIELD_LABELS.get(field_key) or DEFAULT_LABELS.get(field_key) or field_key
+
+
+def _archive_rows(con, flt, field_keys=None):
+    w, p = ["1=1"], []
+    if flt["code"]:
+        w.append("h.fund_code=?"); p.append(flt["code"])
+    if flt["field"]:
+        w.append("h.field_key=?"); p.append(flt["field"])
+    if field_keys:
+        w.append("h.field_key IN (" + ",".join(["?"] * len(field_keys)) + ")")
+        p.extend(field_keys)
+    if flt["date_from"]:
+        w.append("h.data_date>=?"); p.append(flt["date_from"])
+    if flt["date_to"]:
+        w.append("h.data_date<=?"); p.append(flt["date_to"])
+    if flt["source"]:
+        w.append("h.source LIKE ?"); p.append("%" + flt["source"] + "%")
+    if flt["record_type"]:
+        w.append("h.record_type=?"); p.append(flt["record_type"])
+    if flt["status"]:
+        w.append("h.status=?"); p.append(flt["status"])
+    rows = [dict(r) for r in con.execute(
+        "SELECT h.fund_code,h.field_key,h.raw_value,h.normalized_value,"
+        "h.text_value,h.unit,h.data_date,h.source,h.source_label,h.caliber,"
+        "h.retrieved_at,h.version,h.record_type,h.is_current,h.status,h.changed,"
+        "h.supersedes_id,h.origin,h.run_id,h.note,h.qc_flags "
+        "FROM history_archive h WHERE " + " AND ".join(w) +
+        " ORDER BY h.fund_code, h.field_key, h.data_date, h.version, h.id", p)]
+    for r in rows:
+        r["field_label"] = _archive_label(r["field_key"])
+    return rows
+
+
+def _datasets(filters=None):
+    flt = _norm_filters(filters)
     with db() as con:
         current = []
         for f in list_funds(con, active_only=False):
+            if flt["code"] and f["code"] != flt["code"]:
+                continue
             d, alloc, _, _ = effective(con, f)
             if not d:
                 continue
@@ -85,24 +164,155 @@ def _datasets():
                 "allocation": json.dumps(alloc, ensure_ascii=False),
                 **{k: f.get(k) for k in IDENTITY_COLUMNS},
             })
-        snaps = [dict(r) for r in con.execute(
-            "SELECT f.code AS fund_code,s.data_date,s.retrieved_at,s.source,s.origin,"
-            "s.last_price,s.shares,s.total_value,s.investors,s.market_share,"
-            "s.category_degree,s.daily_return,s.monthly_return,s.ytd_return,"
-            "s.yearly_return,s.qc_flags FROM snapshots s JOIN funds f ON f.id=s.fund_id "
-            "ORDER BY s.data_date DESC,s.id DESC"
-        )]
+
+        w, p = ["1=1"], []
+        if flt["code"]:
+            w.append("f.code=?"); p.append(flt["code"])
+        if flt["date_from"]:
+            w.append("s.data_date>=?"); p.append(flt["date_from"])
+        if flt["date_to"]:
+            w.append("s.data_date<=?"); p.append(flt["date_to"])
+        if flt["source"]:
+            w.append("s.source LIKE ?"); p.append("%" + flt["source"] + "%")
+        if flt["record_type"] == "original":
+            w.append("COALESCE(s.version,1)=1")
+        elif flt["record_type"] == "correction":
+            w.append("COALESCE(s.version,1)>1")
+        if flt["status"] == "effective":
+            w.append("COALESCE(s.is_current,1)=1")
+        elif flt["status"] == "superseded":
+            w.append("COALESCE(s.is_current,1)=0")
+        snaps_raw = [dict(r) for r in con.execute(
+            "SELECT s.id AS _sid,f.code AS fund_code,s.data_date,"
+            "COALESCE(s.version,1) AS version,"
+            "CASE WHEN COALESCE(s.version,1)>1 THEN 'correction' ELSE 'original' END AS record_type,"
+            "CASE WHEN COALESCE(s.is_current,1)=1 THEN 'effective' ELSE 'superseded' END AS status,"
+            "COALESCE(s.is_current,1) AS is_current,s.retrieved_at,s.run_id,"
+            "s.source,s.origin,s.last_price,s.shares,s.total_value,s.investors,"
+            "s.market_share,s.category_degree,s.daily_return,s.monthly_return,"
+            "s.ytd_return,s.yearly_return,s.qc_flags "
+            "FROM snapshots s JOIN funds f ON f.id=s.fund_id WHERE " +
+            " AND ".join(w) + " ORDER BY s.data_date, s.id", p)]
+        alloc_map = {}
+        for a in con.execute(
+            "SELECT snapshot_id,asset_class,percentage,color FROM allocations "
+            "ORDER BY snapshot_id,sort_order,id"):
+            alloc_map.setdefault(a["snapshot_id"], []).append(
+                {"asset_class": a["asset_class"], "percentage": a["percentage"]})
+        snaps = []
+        for s in snaps_raw:
+            sid = s.pop("_sid")
+            s["allocation"] = json.dumps(alloc_map.get(sid, []), ensure_ascii=False)
+            snaps.append(s)
+
+        w, p = ["1=1"], []
+        if flt["code"]:
+            w.append("f.code=?"); p.append(flt["code"])
+        if flt["date_from"]:
+            w.append("n.nav_date>=?"); p.append(flt["date_from"])
+        if flt["date_to"]:
+            w.append("n.nav_date<=?"); p.append(flt["date_to"])
+        if flt["source"]:
+            w.append("n.source LIKE ?"); p.append("%" + flt["source"] + "%")
         navs = [dict(r) for r in con.execute(
-            "SELECT f.code AS fund_code,n.nav_date,n.nav_value,n.source,n.origin "
-            "FROM nav_history n JOIN funds f ON f.id=n.fund_id ORDER BY n.nav_date DESC"
-        )]
+            "SELECT f.code AS fund_code,n.nav_date,n.nav_value,n.source,n.origin,"
+            "n.caliber,n.retrieved_at FROM nav_history n JOIN funds f ON f.id=n.fund_id "
+            "WHERE " + " AND ".join(w) + " ORDER BY f.code,n.nav_date", p)]
+
+        w, p = ["1=1"], []
+        if flt["code"]:
+            w.append("f.code=?"); p.append(flt["code"])
+        if flt["field"]:
+            w.append("mh.field_key=?"); p.append(flt["field"])
+        if flt["date_from"]:
+            w.append("mh.data_date>=?"); p.append(flt["date_from"])
+        if flt["date_to"]:
+            w.append("mh.data_date<=?"); p.append(flt["date_to"])
+        if flt["source"]:
+            w.append("mh.source LIKE ?"); p.append("%" + flt["source"] + "%")
         metas = [dict(r) for r in con.execute(
-            "SELECT f.code AS fund_code,m.field_key,m.source,m.source_url,"
-            "m.source_label,m.data_date,m.retrieved_at,m.status,m.note "
-            "FROM field_meta m JOIN funds f ON f.id=m.fund_id "
-            "ORDER BY f.display_order,m.field_key"
-        )]
-    return {"current": current, "snapshots": snaps, "nav": navs, "fields": metas}
+            "SELECT COALESCE(mh.fund_code,f.code) AS fund_code,mh.field_key,"
+            "mh.source,mh.source_url,mh.source_label,mh.data_date,mh.retrieved_at,"
+            "mh.status,mh.note,mh.raw_value,mh.unit,mh.caliber,mh.prev_source,"
+            "mh.prev_source_url,mh.prev_raw_value,mh.prev_status,mh.changed,"
+            "mh.run_id,mh.recorded_at FROM field_meta_history mh "
+            "LEFT JOIN funds f ON f.id=mh.fund_id WHERE " + " AND ".join(w) +
+            " ORDER BY fund_code,mh.field_key,mh.recorded_at,mh.id", p)]
+
+        w, p = ["1=1"], []
+        if flt["code"]:
+            w.append("e.fund_code=?"); p.append(flt["code"])
+        if flt["date_from"]:
+            w.append("substr(e.attempt_at,1,10)>=?"); p.append(flt["date_from"])
+        if flt["date_to"]:
+            w.append("substr(e.attempt_at,1,10)<=?"); p.append(flt["date_to"])
+        if flt["source"]:
+            w.append("e.source LIKE ?"); p.append("%" + flt["source"] + "%")
+        if flt["status"] in ("updated", "unchanged", "not_published", "failed",
+                             "ok", "partial", "no_content"):
+            w.append("e.status=?"); p.append(flt["status"])
+        events = [dict(r) for r in con.execute(
+            "SELECT e.id,e.run_id,e.module,e.fund_code,e.attempt_at,e.status,"
+            "e.data_date,e.source,e.source_url,e.fields_collected,"
+            "e.fields_changed,e.nav_points_added,e.snapshot_id,e.error,"
+            "e.message,e.details FROM collection_events e WHERE " + " AND ".join(w) +
+            " ORDER BY e.attempt_at, e.id", p)]
+
+        w, p = ["1=1"], []
+        if flt["date_from"]:
+            w.append("substr(u.started_at,1,10)>=?"); p.append(flt["date_from"])
+        if flt["date_to"]:
+            w.append("substr(u.started_at,1,10)<=?"); p.append(flt["date_to"])
+        runs = [dict(r) for r in con.execute(
+            "SELECT u.id,u.started_at,u.finished_at,u.status,u.trigger,"
+            "u.funds_ok,u.funds_failed,u.message,u.details FROM update_runs u "
+            "WHERE " + " AND ".join(w) + " ORDER BY u.started_at, u.rowid", p)]
+
+        archive = _archive_rows(con, flt)
+        size = _archive_rows(con, flt, ("total_value", "shares"))
+        returns = _archive_rows(con, flt, ("daily_return", "monthly_return",
+                                           "ytd_return", "yearly_return"))
+        investors = _archive_rows(con, flt, ("investors",))
+
+    update_records = []
+    for r in runs:
+        update_records.append({
+            "record_kind": "run", "run_id": r["id"], "module": "run",
+            "fund_code": None, "attempt_at": r["started_at"],
+            "finished_at": r["finished_at"], "status": r["status"],
+            "data_date": None, "source": r["trigger"],
+            "fields_collected": r["funds_ok"], "fields_changed": None,
+            "nav_points_added": None, "error": None, "message": r["message"],
+            "details": r["details"],
+        })
+    for e in events:
+        update_records.append({
+            "record_kind": "event", "run_id": e["run_id"], "module": e["module"],
+            "fund_code": e["fund_code"], "attempt_at": e["attempt_at"],
+            "finished_at": None, "status": e["status"], "data_date": e["data_date"],
+            "source": e["source"], "fields_collected": e["fields_collected"],
+            "fields_changed": e["fields_changed"],
+            "nav_points_added": e["nav_points_added"], "error": e["error"],
+            "message": e["message"], "details": e["details"],
+        })
+    update_records.sort(key=lambda x: (x["attempt_at"] or "", x["record_kind"]),
+                        reverse=True)
+
+    return {
+        "current": current, "snapshots": snaps, "nav": navs, "archive": archive,
+        "size": size, "returns": returns, "investors": investors,
+        "fields": metas, "events": events, "runs": runs,
+        "update_records": update_records,
+    }
+
+
+DATASET_COLUMNS = {
+    "current": CURRENT_COLUMNS, "snapshots": SNAPSHOT_COLUMNS, "nav": NAV_COLUMNS,
+    "archive": ARCHIVE_COLUMNS, "size": ARCHIVE_COLUMNS,
+    "returns": ARCHIVE_COLUMNS, "investors": ARCHIVE_COLUMNS,
+    "fields": META_HISTORY_COLUMNS, "events": EVENT_COLUMNS, "runs": RUN_COLUMNS,
+    "update_records": UPDATE_RECORD_COLUMNS,
+}
 
 
 def _csv_text(rows, columns):
@@ -114,27 +324,61 @@ def _csv_text(rows, columns):
     return "\ufeff" + out.getvalue()
 
 
-def export_csv(dataset="current"):
-    data = _datasets()
-    key = dataset if dataset in data else "current"
-    columns = {"current": CURRENT_COLUMNS, "snapshots": SNAPSHOT_COLUMNS,
-               "nav": NAV_COLUMNS, "fields": META_COLUMNS}[key]
-    return _csv_text(data[key], columns)
+def export_csv(dataset="current", filters=None):
+    data = _datasets(filters)
+    if dataset not in DATASET_COLUMNS:
+        raise ValueError("未知数据集：" + str(dataset) + "；可选：" +
+                         ", ".join(DATASET_COLUMNS))
+    return _csv_text(data[dataset], DATASET_COLUMNS[dataset])
 
 
-def export_xlsx():
+def export_zip(filters=None):
+    """All datasets as separate CSV files inside one ZIP (complete archive)."""
+    import zipfile
+    data = _datasets(filters)
+    order = [
+        ("01_current.csv", "current"),
+        ("02_nav_history.csv", "nav"),
+        ("03_size_history.csv", "size"),
+        ("04_returns_history.csv", "returns"),
+        ("05_investors_history.csv", "investors"),
+        ("06_snapshots_full.csv", "snapshots"),
+        ("07_field_provenance.csv", "fields"),
+        ("08_update_runs.csv", "update_records"),
+        ("09_collection_events.csv", "events"),
+        ("10_field_archive.csv", "archive"),
+    ]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, key in order:
+            zf.writestr(name, export_csv(key, filters).encode("utf-8"))
+    return buf.getvalue()
+
+
+def export_xlsx(filters=None):
+    """Complete historical archive workbook — exactly 8 worksheets.
+
+    1 基金当前数据 · 2 历史净值 · 3 历史规模 · 4 收益率历史 ·
+    5 投资者人数 · 6 完整历史快照 · 7 字段来源记录 · 8 数据更新记录
+    Defaults to ALL history (no date limit); user filters are applied when given.
+    Numeric cells are written as real numbers, never formatted strings.
+    """
     try:
         from openpyxl import Workbook
         from openpyxl.styles import Font
     except ImportError as exc:
         raise RuntimeError("导出 Excel 需要 openpyxl：pip install -r requirements.txt") from exc
-    data = _datasets()
+    data = _datasets(filters)
     wb = Workbook()
     sheets = [
-        ("当前数据", CURRENT_COLUMNS, data["current"]),
-        ("历史快照", SNAPSHOT_COLUMNS, data["snapshots"]),
+        ("基金当前数据", CURRENT_COLUMNS, data["current"]),
         ("历史净值", NAV_COLUMNS, data["nav"]),
-        ("字段来源", META_COLUMNS, data["fields"]),
+        ("历史规模", ARCHIVE_COLUMNS, data["size"]),
+        ("收益率历史", ARCHIVE_COLUMNS, data["returns"]),
+        ("投资者人数", ARCHIVE_COLUMNS, data["investors"]),
+        ("完整历史快照", SNAPSHOT_COLUMNS, data["snapshots"]),
+        ("字段来源记录", META_HISTORY_COLUMNS, data["fields"]),
+        ("数据更新记录", UPDATE_RECORD_COLUMNS, data["update_records"]),
     ]
     wb.remove(wb.active)
     for title, columns, rows in sheets:
@@ -143,10 +387,20 @@ def export_xlsx():
         for cell in ws[1]:
             cell.font = Font(bold=True)
         for r in rows:
-            ws.append([r.get(c) for c in columns])
+            vals = []
+            for c in columns:
+                v = r.get(c)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    vals.append(v)
+                elif v is None:
+                    vals.append(None)
+                else:
+                    vals.append(str(v))
+            ws.append(vals)
         ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
         for col in ws.columns:
-            width = max(12, min(38, max(len(str(c.value or "")) for c in col) + 2))
+            width = max(12, min(40, max(len(str(c.value or "")) for c in col) + 2))
             ws.column_dimensions[col[0].column_letter].width = width
     buf = io.BytesIO()
     wb.save(buf)
@@ -292,6 +546,12 @@ def import_file(filename: str, raw: bytes, dataset: str = "current") -> dict:
                     retrieved_at=utcnow_iso(),
                 )
                 insert_allocations(con, sid, alloc)
+                from app.archive import archive_snapshot
+                archive_snapshot(
+                    con, fund, values, {}, alloc, data_date=day,
+                    source=str(r.get("source") or "import"),
+                    retrieved_at=utcnow_iso(), origin="import", recheck=False,
+                )
                 imported += 1
             except Exception as exc:                 # noqa: BLE001
                 skipped += 1

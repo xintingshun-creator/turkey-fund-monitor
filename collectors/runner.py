@@ -43,6 +43,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import config as C
+from app.archive import (archive_nav_point, archive_snapshot, log_event)
 from app.db import (db, insert_allocations, insert_snapshot, set_setting,
                     utcnow_iso, write_field_meta)
 from app.store import list_funds, quality_check
@@ -82,6 +83,10 @@ def _carry_meta(prev_row, key, existing=None):
     old = (existing or {}).get(key) or {}
     source = old.get("source") or prev_row["source"]
     date = old.get("data_date") or prev_row["data_date"]
+    old_note = old.get("note") or ""
+    if "本次管理公司官网未披露该字段" not in old_note:
+        old_note += (" 本次管理公司官网未披露该字段；沿用 %s 的 %s 已核实值，"
+                     "未被当作最新采集数据" % (date, source))
     return {
         "source": source,
         "source_url": old.get("source_url"),
@@ -92,9 +97,7 @@ def _carry_meta(prev_row, key, existing=None):
         "unit": old.get("unit"),
         "caliber": old.get("caliber"),
         "status": "carried_forward",
-        "note": (old.get("note") or "") +
-                " 本次管理公司官网未披露该字段；沿用 %s 的 %s 已核实值，"
-                "未被当作最新采集数据" % (date, source),
+        "note": old_note,
     }
 
 
@@ -285,6 +288,9 @@ def run_update(trigger: str = "manual") -> dict:
 
                 snapshot_id = None
                 nav_added = 0
+                nav_changed = 0
+                archive_stats = {"rows": 0, "changed": 0, "corrections": 0,
+                                 "rechecks": 0, "originals": 0}
 
                 if not result.data_date:
                     # Official site was reachable but publishes no verifiable
@@ -308,41 +314,102 @@ def run_update(trigger: str = "manual") -> dict:
                         insert_allocations(con, snapshot_id, allocation)
                         entry["new_snapshot"] = True
 
-                    # INSERT OR IGNORE: only genuinely new valuation dates count.
-                    # V3.5: TEFAS is the authoritative NAV source for all four
-                    # funds. Use the result's OWN source so provenance stays
-                    # honest ("TEFAS"), not a stale manager label. Older
-                    # manager-site unit-NAV rows were migrated to a separate
-                    # non-charted caliber in one go, so no date is duplicated.
+                    # V4.2: every read leaves an immutable archive row. A new
+                    # date / changed value is original/correction; an unchanged
+                    # re-read is recorded as a `recheck` (never a fake change).
+                    archive_stats = archive_snapshot(
+                        con, fund, values, meta, allocation,
+                        data_date=result.data_date, source=result.source,
+                        retrieved_at=stamp, run_id=run_id, origin="auto",
+                        recheck=not want_snapshot, qc_flags=flags,
+                    )
+                    entry["archive"] = archive_stats
+
+                    # V3.5/V4.2: TEFAS is the authoritative NAV source. Only
+                    # insert new dates or update genuinely changed values; old
+                    # values are archived BEFORE a same-date correction.
                     nav_src = result.source
                     for point in result.nav:
-                        # uq_nav_fund_date is UNIQUE(fund_id, nav_date): a
-                        # previously stored date may carry a stale manager
-                        # label. Refresh provenance in place so TEFAS stays
-                        # the single honest source for every charted point.
-                        cur = con.execute(
-                            "UPDATE nav_history SET nav_value=?,source=?,origin=?,"
-                            "retrieved_at=?,caliber='unit_nav' "
-                            "WHERE fund_id=? AND nav_date=?",
-                            (point["value"], nav_src, "auto", stamp,
-                             fund["id"], point["date"]),
-                        )
-                        if cur.rowcount == 0:
-                            cur = con.execute(
+                        existing = con.execute(
+                            "SELECT nav_value,source,origin,retrieved_at,caliber "
+                            "FROM nav_history WHERE fund_id=? AND nav_date=?",
+                            (fund["id"], point["date"]),
+                        ).fetchone()
+                        new_val = point["value"]
+                        if existing is None:
+                            con.execute(
                                 "INSERT INTO nav_history(fund_id,nav_date,nav_value,"
                                 "source,origin,retrieved_at,caliber) "
                                 "VALUES(?,?,?,?,?,?,'unit_nav')",
-                                (fund["id"], point["date"], point["value"], nav_src,
+                                (fund["id"], point["date"], new_val, nav_src,
                                  "auto", stamp),
                             )
-                            nav_added += cur.rowcount
+                            nav_added += 1
+                            archive_nav_point(
+                                con, fund, nav_date=point["date"],
+                                nav_value=new_val, source=nav_src,
+                                retrieved_at=stamp, run_id=run_id, origin="auto",
+                            )
+                            continue
+                        old_val = existing["nav_value"]
+                        same_val = (
+                            isinstance(old_val, (int, float))
+                            and isinstance(new_val, (int, float))
+                            and abs(float(old_val) - float(new_val)) <= 1e-9
+                        )
+                        same_meta = (
+                            existing["source"] == nav_src
+                            and (existing["origin"] or "auto") == "auto"
+                            and (existing["caliber"] or "unit_nav") == "unit_nav"
+                        )
+                        if not same_val:
+                            has_old = con.execute(
+                                "SELECT 1 FROM history_archive WHERE fund_id=? "
+                                "AND field_key='nav' AND data_date=? LIMIT 1",
+                                (fund["id"], point["date"]),
+                            ).fetchone()
+                            if not has_old:
+                                archive_nav_point(
+                                    con, fund, nav_date=point["date"],
+                                    nav_value=old_val, source=existing["source"],
+                                    retrieved_at=existing["retrieved_at"],
+                                    origin=existing["origin"] or "auto",
+                                    caliber=existing["caliber"] or "unit_nav",
+                                )
+                            con.execute(
+                                "UPDATE nav_history SET nav_value=?,source=?,origin=?,"
+                                "retrieved_at=?,caliber='unit_nav' "
+                                "WHERE fund_id=? AND nav_date=?",
+                                (new_val, nav_src, "auto", stamp,
+                                 fund["id"], point["date"]),
+                            )
+                            archive_nav_point(
+                                con, fund, nav_date=point["date"],
+                                nav_value=new_val, source=nav_src,
+                                retrieved_at=stamp, run_id=run_id, origin="auto",
+                            )
+                            nav_changed += 1
+                        elif not same_meta:
+                            con.execute(
+                                "UPDATE nav_history SET source=?,origin=?,"
+                                "retrieved_at=?,caliber='unit_nav' "
+                                "WHERE fund_id=? AND nav_date=?",
+                                (nav_src, "auto", stamp, fund["id"], point["date"]),
+                            )
+                            archive_nav_point(
+                                con, fund, nav_date=point["date"],
+                                nav_value=new_val, source=nav_src,
+                                retrieved_at=stamp, run_id=run_id, origin="auto",
+                                recheck=True,
+                            )
                     entry["nav_added"] = nav_added
+                    entry["nav_changed"] = nav_changed
 
-                    wrote = bool(snapshot_id) or nav_added > 0
+                    wrote = bool(snapshot_id) or nav_added > 0 or nav_changed > 0
                     entry["db_written"] = wrote
                     if wrote:
                         # Provenance is refreshed ONLY alongside real data.
-                        write_field_meta(con, fund["id"], meta, stamp)
+                        write_field_meta(con, fund["id"], meta, stamp, run_id=run_id)
                         # A genuinely new snapshot may release unlocked manual
                         # overrides; locked fields are never cleared.
                         if snapshot_id:
@@ -360,6 +427,8 @@ def run_update(trigger: str = "manual") -> dict:
                             reason = "已写入新增历史净值"
                         if nav_added:
                             reason += "；新增净值点 %d 个" % nav_added
+                        if nav_changed:
+                            reason += "；修正净值点 %d 个" % nav_changed
                         entry["reason"] = reason
                     else:
                         entry["status"] = "unchanged"
@@ -377,8 +446,28 @@ def run_update(trigger: str = "manual") -> dict:
                     error=None, wrote=entry["db_written"],
                     snapshot_id=snapshot_id, nav_added=nav_added,
                 )
+                # V4.2: every attempt is logged, including unchanged reads.
+                log_event(
+                    con, module="funds", run_id=run_id, fund_id=fund["id"],
+                    fund_code=code, status=entry["status"],
+                    data_date=result.data_date, source=result.source,
+                    source_url=", ".join(entry["sources"]),
+                    fields_collected=archive_stats["rows"],
+                    fields_changed=archive_stats["changed"],
+                    nav_points_added=nav_added, snapshot_id=snapshot_id,
+                    error=None, message=entry["reason"], attempt_at=stamp,
+                    details={
+                        "nav_changed": nav_changed,
+                        "originals": archive_stats["originals"],
+                        "corrections": archive_stats["corrections"],
+                        "rechecks": archive_stats["rechecks"],
+                        "carried_fields": carried,
+                        "qc_flags": flags,
+                    },
+                )
             log_line(f"{code}: {entry['status'].upper()} {entry['reason']} "
                      f"db_written={entry['db_written']} nav+{nav_added} "
+                     f"nav~{nav_changed} archive={archive_stats['rows']} "
                      f"carry={len(carried)} qc={len(flags)} "
                      f"urls={len(entry['sources'])}", run_id)
         except Exception as exc:                       # noqa: BLE001 - isolation by design
@@ -396,13 +485,25 @@ def run_update(trigger: str = "manual") -> dict:
             counts["failed"] += 1
             try:
                 with db() as con:
+                    fail_stamp = utcnow_iso()
                     _record_status(
-                        con, fund["id"], run_id=run_id, stamp=utcnow_iso(),
+                        con, fund["id"], run_id=run_id, stamp=fail_stamp,
                         status="failed", reason=entry["reason"],
                         data_date=None, source=entry["source"],
                         source_url=C.MANAGER_URLS.get(code, {}).get("fund_url"),
                         error=entry["error"], wrote=False,
                         snapshot_id=None, nav_added=0,
+                    )
+                    # Failure is recorded with its real reason; NO value rows
+                    # are created in the archive.
+                    log_event(
+                        con, module="funds", run_id=run_id, fund_id=fund["id"],
+                        fund_code=code, status="failed", data_date=None,
+                        source=entry["source"],
+                        source_url=C.MANAGER_URLS.get(code, {}).get("fund_url"),
+                        error=entry["error"], message=entry["reason"],
+                        attempt_at=fail_stamp,
+                        details={"phase": "collect", "no_data_written": True},
                     )
             except Exception as log_exc:               # noqa: BLE001
                 log_line(f"{code}: STATUS RECORD FAILED {log_exc}", run_id)
@@ -425,6 +526,23 @@ def run_update(trigger: str = "manual") -> dict:
             })
             counts["failed"] += 1
             log_line(f"{fund['code']}: SKIPPED (source unavailable)", run_id)
+            try:
+                with db() as con:
+                    fid = con.execute("SELECT id FROM funds WHERE code=?",
+                                      (fund["code"],)).fetchone()
+                    log_event(
+                        con, module="funds", run_id=run_id,
+                        fund_id=fid["id"] if fid else None,
+                        fund_code=fund["code"], status="failed",
+                        source=C.MANAGER_URLS.get(fund["code"], {}).get("manager"),
+                        source_url=C.MANAGER_URLS.get(fund["code"], {}).get("fund_url"),
+                        error="source_unavailable",
+                        message="数据源连续不可用（超时/断连），本轮提前结束，未再尝试采集；保留上一次成功数据，未写入任何内容",
+                        details={"phase": "skipped_after_breaker",
+                                 "no_data_written": True},
+                    )
+            except Exception:                          # noqa: BLE001
+                pass
 
     # V3.4: CBRT USD/TRY runs in the same schedule but is fully isolated —
     # a central-bank outage never changes any fund's status.

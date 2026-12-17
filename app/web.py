@@ -173,9 +173,10 @@ def api_health():
         counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("funds", "snapshots", "nav_history", "field_meta",
                             "update_runs", "fund_collection_status", "fx_rates",
-                            "news_items", "news_runs")}
+                            "news_items", "news_runs", "history_archive",
+                            "field_meta_history", "collection_events")}
     return ok({
-        "service": C.BRAND + " V3.8",
+        "service": C.BRAND + " V4.2",
         "checked_at": datetime.now(ZoneInfo(C.TIMEZONE)).isoformat(timespec="seconds"),
         "timezone": C.TIMEZONE,
         "database": str(C.DB_PATH),
@@ -285,8 +286,36 @@ def api_set_lock():
 
 @app.get("/api/admin/history")
 def api_history():
-    return ok({"history": store.history(request.args.get("code"),
-                                        int(request.args.get("limit", 300)))})
+    """Full archive query: filters + explicit totals + optional full dump.
+
+    Params: code, field, date_from, date_to, source, record_type, status,
+    page, page_size (0 = all), all=1, order=desc|asc, limit (legacy alias),
+    exclude_recheck=1.
+    """
+    a = request.args
+    try:
+        all_rows = a.get("all") in ("1", "true", "yes")
+        ps = a.get("page_size")
+        page_size = int(ps) if ps not in (None, "") else None
+        limit = int(a.get("limit", 0) or 0)
+        data = store.history(
+            code=a.get("code") or None,
+            limit=limit or 300,
+            field=a.get("field") or None,
+            date_from=a.get("date_from") or None,
+            date_to=a.get("date_to") or None,
+            source=a.get("source") or None,
+            record_type=a.get("record_type") or None,
+            status=a.get("status") or None,
+            page=int(a.get("page", 1) or 1),
+            page_size=page_size,
+            order=a.get("order") or "desc",
+            all_rows=all_rows,
+            exclude_recheck=a.get("exclude_recheck") in ("1", "true", "yes"),
+        )
+        return ok({"history": data})
+    except Exception as exc:                        # noqa: BLE001
+        return fail(exc, 400)
 
 
 @app.get("/api/admin/runs")
@@ -335,16 +364,30 @@ def api_import():
 
 @app.get("/api/admin/export")
 def api_export():
-    fmt = request.args.get("format", "csv")
+    """Export complete history: 8-sheet Excel, CSV dataset or ZIP of all CSVs.
+
+    Optional filters (code, field, date_from, date_to, source, record_type,
+    status) narrow the export; without filters EVERYTHING is exported. Nothing
+    is paginated or truncated.
+    """
+    fmt = (request.args.get("format") or "csv").lower()
     dataset = request.args.get("dataset", "current")
+    filters = {k: request.args.get(k) or None for k in
+               ("code", "field", "date_from", "date_to", "source",
+                "record_type", "status")}
     stamp = utcnow_iso()[:10]
     try:
-        if fmt == "xlsx":
-            payload = transfer.export_xlsx()
+        if fmt in ("xlsx", "excel"):
+            payload = transfer.export_xlsx(filters)
             return send_file(io.BytesIO(payload), as_attachment=True,
-                             download_name=f"fund-monitor-{stamp}.xlsx",
+                             download_name=f"fund-monitor-archive-{stamp}.xlsx",
                              mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        text = transfer.export_csv(dataset)
+        if fmt in ("zip", "all"):
+            payload = transfer.export_zip(filters)
+            return send_file(io.BytesIO(payload), as_attachment=True,
+                             download_name=f"fund-monitor-archive-{stamp}.zip",
+                             mimetype="application/zip")
+        text = transfer.export_csv(dataset, filters)
         return Response(text, mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition":
                                  f'attachment; filename="fund-monitor-{dataset}-{stamp}.csv"'})

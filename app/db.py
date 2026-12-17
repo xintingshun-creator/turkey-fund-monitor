@@ -94,14 +94,24 @@ def set_setting(con, key, value):
 def insert_snapshot(con, fund_id: int, values: dict, *, data_date: str,
                     source: str, origin: str, retrieved_at: str | None = None,
                     run_id: str | None = None, qc_flags: list | None = None) -> int:
+    """Append a snapshot. Same-day re-writes get version+1; old rows stay."""
     cols = ["last_price", "shares", "total_value", "investors", "market_share",
             "category_degree", "daily_return", "monthly_return", "ytd_return",
             "yearly_return"]
+    prev = con.execute(
+        "SELECT id,version FROM snapshots WHERE fund_id=? AND data_date=? "
+        "ORDER BY version DESC,id DESC LIMIT 1", (fund_id, data_date)).fetchone()
+    version = (prev["version"] if prev and prev["version"] else 0) + 1
+    con.execute(
+        "UPDATE snapshots SET is_current=0 WHERE fund_id=? AND data_date=? "
+        "AND is_current=1", (fund_id, data_date))
     cur = con.execute(
         "INSERT INTO snapshots(fund_id,data_date,retrieved_at,run_id,source,origin,"
-        + ",".join(cols) + ",qc_flags) VALUES(" + ",".join(["?"] * (6 + len(cols) + 1)) + ")",
+        + ",".join(cols) + ",qc_flags,version,is_current,supersedes_id) VALUES("
+        + ",".join(["?"] * (6 + len(cols) + 4)) + ")",
         (fund_id, data_date, retrieved_at or utcnow_iso(), run_id, source, origin,
-         *[values.get(c) for c in cols], json.dumps(qc_flags or [])),
+         *[values.get(c) for c in cols], json.dumps(qc_flags or []),
+         version, 1, prev["id"] if prev else None),
     )
     return cur.lastrowid
 
@@ -119,13 +129,43 @@ def insert_allocations(con, snapshot_id: int, rows: list[dict]):
         )
 
 
-def write_field_meta(con, fund_id: int, meta: dict, retrieved_at: str | None = None):
-    """Upsert per-field provenance. A field with no fresh value keeps its old
-    provenance rather than being relabelled as a new collection."""
+def write_field_meta(con, fund_id: int, meta: dict, retrieved_at: str | None = None,
+                     run_id: str | None = None):
+    """Upsert per-field provenance and append every change to field_meta_history.
+
+    A field with no fresh value keeps its old provenance rather than being
+    relabelled as a new collection. The append-only history table preserves
+    before/after source, raw value and status for every real change.
+    """
     stamp = retrieved_at or utcnow_iso()
+    frow = con.execute("SELECT code FROM funds WHERE id=?", (fund_id,)).fetchone()
+    fund_code = frow["code"] if frow else None
+    compare = ("source", "source_url", "source_label", "data_date", "status",
+               "note", "raw_value", "unit", "caliber")
+
+    def _diff(a, b):
+        if a is None and b is None:
+            return False
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(float(a) - float(b)) > 1e-12
+        return str("" if a is None else a) != str("" if b is None else b)
+
     for key, m in (meta or {}).items():
         if not isinstance(m, dict):
             continue
+        old = con.execute(
+            "SELECT * FROM field_meta WHERE fund_id=? AND field_key=?",
+            (fund_id, key)).fetchone()
+        old = dict(old) if old else {}
+        new = {
+            "source": m.get("source"), "source_url": m.get("source_url"),
+            "source_label": m.get("source_label"), "data_date": m.get("data_date"),
+            "retrieved_at": m.get("retrieved_at") or stamp,
+            "status": m.get("status", "unverified"), "note": m.get("note"),
+            "raw_value": m.get("raw_value"), "unit": m.get("unit"),
+            "caliber": m.get("caliber"),
+        }
+        changed = bool(old) and any(_diff(old.get(c), new[c]) for c in compare)
         con.execute(
             "INSERT INTO field_meta(fund_id,field_key,source,source_url,source_label,"
             "data_date,retrieved_at,status,note,raw_value,unit,caliber) "
@@ -135,11 +175,23 @@ def write_field_meta(con, fund_id: int, meta: dict, retrieved_at: str | None = N
             "source_label=excluded.source_label,data_date=excluded.data_date,"
             "retrieved_at=excluded.retrieved_at,status=excluded.status,note=excluded.note,"
             "raw_value=excluded.raw_value,unit=excluded.unit,caliber=excluded.caliber",
-            (fund_id, key, m.get("source"), m.get("source_url"),
-             m.get("source_label"), m.get("data_date"),
-             m.get("retrieved_at") or stamp, m.get("status", "unverified"),
-             m.get("note"), m.get("raw_value"), m.get("unit"), m.get("caliber")),
+            (fund_id, key, new["source"], new["source_url"], new["source_label"],
+             new["data_date"], new["retrieved_at"], new["status"], new["note"],
+             new["raw_value"], new["unit"], new["caliber"]),
         )
+        if changed or not old:
+            con.execute(
+                "INSERT INTO field_meta_history(fund_id,fund_code,field_key,source,"
+                "source_url,source_label,data_date,retrieved_at,status,note,raw_value,"
+                "unit,caliber,prev_source,prev_source_url,prev_raw_value,prev_status,"
+                "changed,run_id,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fund_id, fund_code, key, new["source"], new["source_url"],
+                 new["source_label"], new["data_date"], new["retrieved_at"],
+                 new["status"], new["note"], new["raw_value"], new["unit"],
+                 new["caliber"], old.get("source"), old.get("source_url"),
+                 old.get("raw_value"), old.get("status"),
+                 1 if (old and changed) else 0, run_id, stamp),
+            )
 
 
 FUND_COLUMNS = {
@@ -166,6 +218,13 @@ def _ensure_columns(con):
     if "caliber" not in nav_cols:
         con.execute("ALTER TABLE nav_history ADD COLUMN caliber "
                     "TEXT NOT NULL DEFAULT 'unit_nav'")
+    snap_cols = {r["name"] for r in con.execute("PRAGMA table_info(snapshots)")}
+    if "version" not in snap_cols:
+        con.execute("ALTER TABLE snapshots ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+    if "is_current" not in snap_cols:
+        con.execute("ALTER TABLE snapshots ADD COLUMN is_current INTEGER NOT NULL DEFAULT 1")
+    if "supersedes_id" not in snap_cols:
+        con.execute("ALTER TABLE snapshots ADD COLUMN supersedes_id INTEGER")
 
 
 def _migrate_v33_nav_caliber(con):
@@ -384,7 +443,8 @@ def init_db(force: bool = False) -> dict:
         if force:
             for table in ("snapshots", "nav_history", "overrides", "field_locks",
                           "field_meta", "funds", "update_runs", "settings",
-                          "fund_collection_status"):
+                          "fund_collection_status", "history_archive",
+                          "collection_events", "field_meta_history"):
                 con.execute(f"DELETE FROM {table}")
 
         _apply_fund_master(con, force=force)
@@ -394,8 +454,11 @@ def init_db(force: bool = False) -> dict:
         _migrate_v32(con)
 
         if get_setting(con, "v31_seeded") and not force:
+            from app.archive import backfill_archive
+            archive_stats = backfill_archive(con)
             return {"created": False, "funds": len(C.MANAGER_URLS),
-                    "nav_rows": 0, "db": str(C.DB_PATH), "version": "3.1"}
+                    "nav_rows": 0, "db": str(C.DB_PATH), "version": "4.2",
+                    "archive": archive_stats}
 
         seed = json.loads(C.SEED_PATH.read_text(encoding="utf-8"))
         stamp = normalize_utc(seed["retrieved_at"])
@@ -439,5 +502,8 @@ def init_db(force: bool = False) -> dict:
              "V3.1 初始化：四家管理公司官网实际核查录入；TEFAS 仅保留入口，未确认为有效来源",
              json.dumps({"note": "v31 seed", "nav_rows": nav_rows}, ensure_ascii=False)),
         )
+        from app.archive import backfill_archive
+        archive_stats = backfill_archive(con)
         return {"created": True, "funds": len(seed["funds"]),
-                "nav_rows": nav_rows, "db": str(C.DB_PATH), "version": "3.1"}
+                "nav_rows": nav_rows, "db": str(C.DB_PATH), "version": "4.2",
+                "archive": archive_stats}

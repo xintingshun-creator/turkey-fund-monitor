@@ -234,6 +234,34 @@ def update(days_back: int = 120, max_requests: int = 130) -> dict:
                     if latest else "CBRT 汇率暂不可用"),
     }
     log_line("fx: " + result["message"])
+    try:
+        from app.archive import log_event
+        if not result["ok"]:
+            ev_status = "failed"
+        elif result["today_fetch_ok"]:
+            ev_status = "ok"
+        else:
+            ev_status = "not_published"
+        # Only persist an event when the bulletin actually added a new day or
+        # when today's bulletin could not be read. A no-change 5-minute check
+        # is already visible in the workflow log and must not churn the DB.
+        if inserted > 0 or ev_status != "ok":
+            with db() as con:
+                log_event(
+                    con, module="fx", status=ev_status,
+                    data_date=result["latest_date"], source=SOURCE,
+                    source_url=C.CBRT_FX_OFFICIAL_PAGE,
+                    fields_collected=1 if latest else 0,
+                    fields_changed=1 if inserted else 0,
+                    message=result["message"],
+                    error=None if result["ok"] else "CBRT 汇率暂不可用",
+                    details={"inserted": inserted, "fetch_url": CBRT_TODAY,
+                             "latest_rate": result["latest_rate"],
+                             "caliber": "ForexSelling",
+                             "no_bulletin_days": result["no_bulletin_days"]},
+                )
+    except Exception:                                  # noqa: BLE001
+        pass
     return result
 
 

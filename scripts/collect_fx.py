@@ -43,6 +43,16 @@ def main() -> int:
         except Exception as exc:                  # noqa: BLE001
             result = {"ok": False, "today_fetch_ok": False,
                       "error": f"{type(exc).__name__}: {exc}"}
+            try:
+                from app.archive import log_event
+                from app.db import db
+                with db() as con:
+                    log_event(con, module="fx", status="failed", source="CBRT",
+                              source_url=C.CBRT_FX_OFFICIAL_PAGE,
+                              error=f"{type(exc).__name__}: {exc}",
+                              message="CBRT 汇率采集异常，保留上一次有效汇率")
+            except Exception:                     # noqa: BLE001
+                pass
         if result.get("ok") and result.get("today_fetch_ok"):
             break
         if attempt < 3:

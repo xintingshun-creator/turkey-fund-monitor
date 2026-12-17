@@ -47,7 +47,13 @@ CREATE TABLE IF NOT EXISTS snapshots (
     monthly_return  REAL,
     ytd_return      REAL,
     yearly_return   REAL,
-    qc_flags        TEXT
+    qc_flags        TEXT,
+    -- V4.2: append-only versioning. A same-day official correction is written
+    -- as a NEW row with version+1; the old row stays and is marked
+    -- is_current=0 / superseded. Nothing is ever overwritten or deleted.
+    version         INTEGER NOT NULL DEFAULT 1,
+    is_current      INTEGER NOT NULL DEFAULT 1,
+    supersedes_id   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_snap_fund_date
     ON snapshots(fund_id, data_date DESC, id DESC);
@@ -182,3 +188,109 @@ CREATE TABLE IF NOT EXISTS settings (
     value       TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+
+-- ============================================================================
+-- V4.2 完整历史数据档案 / Append-only historical archive
+-- ============================================================================
+-- 1) Field-level archive: one row per fund / field / data_date / version.
+--    - record_type = original   : first recorded value for this fund+field+date
+--                    correction : value changed for the same fund+field+date
+--                    recheck    : collection succeeded, value UNCHANGED (audit)
+--    - is_current = 1           : the effective version for this fund+field+date
+--    - status = effective | superseded | confirmed
+--    Old versions are NEVER overwritten: a correction inserts a new row and
+--    marks the previous current row superseded.
+CREATE TABLE IF NOT EXISTS history_archive (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    fund_id          INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,
+    fund_code        TEXT NOT NULL,
+    field_key        TEXT NOT NULL,
+    raw_value        TEXT,               -- verbatim string from official source
+    normalized_value REAL,               -- parsed numeric value (TRUE number)
+    text_value       TEXT,               -- text fields / allocation JSON
+    unit             TEXT,               -- TL | % | 份 | 人 | ...
+    data_date        TEXT,               -- valuation date of this value
+    source           TEXT,               -- source institution / site
+    source_label     TEXT,               -- official field wording
+    caliber          TEXT,               -- official label / period / basis
+    retrieved_at     TEXT NOT NULL,      -- actual collection time (UTC ISO)
+    run_id           TEXT,
+    origin           TEXT NOT NULL DEFAULT 'auto',   -- auto|manual|import|seed
+    version          INTEGER NOT NULL DEFAULT 1,     -- per fund+field+data_date
+    record_type      TEXT NOT NULL DEFAULT 'original', -- original|correction|recheck
+    is_current       INTEGER NOT NULL DEFAULT 1,
+    status           TEXT NOT NULL DEFAULT 'effective', -- effective|superseded|confirmed
+    changed          INTEGER NOT NULL DEFAULT 0,     -- 1 when value differs from prev
+    supersedes_id    INTEGER,            -- previous version row id
+    note             TEXT,
+    qc_flags         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_archive_fund_field_date
+    ON history_archive(fund_id, field_key, data_date, version);
+CREATE INDEX IF NOT EXISTS idx_archive_fund_date
+    ON history_archive(fund_id, data_date DESC);
+CREATE INDEX IF NOT EXISTS idx_archive_field
+    ON history_archive(field_key, data_date DESC);
+CREATE INDEX IF NOT EXISTS idx_archive_retrieved
+    ON history_archive(retrieved_at DESC);
+CREATE INDEX IF NOT EXISTS idx_archive_current
+    ON history_archive(is_current, status);
+
+-- 2) Collection event log: EVERY attempt leaves a trace, including successful
+--    reads where values did not change and failures with the real reason.
+--    A failure row NEVER contains fabricated business values.
+CREATE TABLE IF NOT EXISTS collection_events (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id           TEXT,
+    module           TEXT NOT NULL DEFAULT 'funds',  -- funds|fx|news
+    fund_id          INTEGER REFERENCES funds(id) ON DELETE SET NULL,
+    fund_code        TEXT,
+    attempt_at       TEXT NOT NULL,
+    status           TEXT NOT NULL,   -- updated|unchanged|not_published|failed|ok
+    data_date        TEXT,
+    source           TEXT,
+    source_url       TEXT,
+    fields_collected INTEGER NOT NULL DEFAULT 0,
+    fields_changed   INTEGER NOT NULL DEFAULT 0,
+    nav_points_added INTEGER NOT NULL DEFAULT 0,
+    snapshot_id      INTEGER,
+    error            TEXT,
+    message          TEXT,
+    details          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_events_fund_time
+    ON collection_events(fund_code, attempt_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_run ON collection_events(run_id);
+CREATE INDEX IF NOT EXISTS idx_events_module_time
+    ON collection_events(module, attempt_at DESC);
+
+-- 3) Provenance history: append-only record of every field_meta change.
+--    Current provenance stays in field_meta; every change (including source
+--    switches and corrections) is preserved here with before/after values.
+CREATE TABLE IF NOT EXISTS field_meta_history (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    fund_id        INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,
+    fund_code      TEXT,
+    field_key      TEXT NOT NULL,
+    source         TEXT,
+    source_url     TEXT,
+    source_label   TEXT,
+    data_date      TEXT,
+    retrieved_at   TEXT,
+    status         TEXT,
+    note           TEXT,
+    raw_value      TEXT,
+    unit           TEXT,
+    caliber        TEXT,
+    prev_source    TEXT,
+    prev_source_url TEXT,
+    prev_raw_value TEXT,
+    prev_status    TEXT,
+    changed        INTEGER NOT NULL DEFAULT 0,
+    run_id         TEXT,
+    recorded_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_meta_hist_fund_field
+    ON field_meta_history(fund_id, field_key, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_meta_hist_time
+    ON field_meta_history(recorded_at DESC);

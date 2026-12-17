@@ -513,6 +513,21 @@ def run_news_collection() -> dict:
               today, json.dumps(rotation["brief_ids"]), rotation["action"],
               rotation["added_id"], rotation["removed_id"],
               rotation["reason"], "; ".join(errors[:8]) or None))
+        try:
+            from app.archive import log_event
+            log_event(
+                con, module="news", status=state, data_date=today,
+                source="RSS", fields_collected=stats.get("matched_total", 0),
+                fields_changed=inserted, message=rotation["reason"],
+                error="; ".join(errors[:8]) or None,
+                details={"inserted": inserted, "updated": updated,
+                         "brief_ids": rotation["brief_ids"],
+                         "brief_action": rotation["action"],
+                         "fetched_total": stats.get("fetched_total", 0),
+                         "translated": translated},
+            )
+        except Exception:                              # noqa: BLE001
+            pass
 
     return {
         "state": state,

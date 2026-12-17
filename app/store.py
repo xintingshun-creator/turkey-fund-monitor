@@ -583,6 +583,37 @@ IDENTITY_FIELDS = [
 ]
 
 
+def _archive_effective(con, fund, key, value, when, *, origin, note, source=None):
+    """V4.2: record a manual correction / unlock-restore in the archive."""
+    from app.archive import (DEFAULT_LABELS, FIELD_UNITS, _canonical_allocation,
+                             record_field)
+    latest = con.execute(
+        "SELECT * FROM snapshots WHERE fund_id=? ORDER BY data_date DESC,id DESC LIMIT 1",
+        (fund["id"],)).fetchone()
+    ddate = latest["data_date"] if latest else None
+    common = dict(
+        fund_id=fund["id"], fund_code=fund["code"], field_key=key,
+        data_date=ddate,
+        source=source or ("manual" if origin == "manual"
+                          else (latest["source"] if latest else None)),
+        source_label=("人工修正 / Manual" if origin == "manual"
+                      else DEFAULT_LABELS.get(key)),
+        retrieved_at=when, origin=origin, note=note,
+    )
+    if key == "allocation":
+        rows = value if isinstance(value, list) else json.loads(value or "[]")
+        canonical = _canonical_allocation(rows)
+        return record_field(con, normalized_value=None, text_value=canonical,
+                            raw_value=canonical, unit="%", **common)
+    if key in NUMERIC:
+        return record_field(con, normalized_value=to_float(value),
+                            raw_value=None if value is None else str(value),
+                            unit=FIELD_UNITS.get(key), **common)
+    text = None if value is None else str(value)
+    return record_field(con, normalized_value=None, text_value=text,
+                        raw_value=text, unit=FIELD_UNITS.get(key), **common)
+
+
 def set_manual_field(code, key, value, lock=True):
     """Identity columns live in `funds`; collected numeric/text fields live in
     `overrides` so a manual edit never rewrites the append-only history."""
@@ -634,6 +665,8 @@ def set_manual_field(code, key, value, lock=True):
                     "INSERT OR IGNORE INTO field_locks(fund_id,field_key,locked_at) VALUES(?,?,?)",
                     (f["id"], key, now),
                 )
+            _archive_effective(con, f, key, value, now, origin="manual",
+                               note="后台人工修改" + ("并锁定" if lock else ""))
     return True
 
 
@@ -649,6 +682,20 @@ def set_lock(code, key, locked):
             con.execute("DELETE FROM field_locks WHERE fund_id=? AND field_key=?", (f["id"], key))
             # Unlocking explicitly restores the automatically collected value.
             con.execute("DELETE FROM overrides WHERE fund_id=? AND field_key=?", (f["id"], key))
+            if key in NUMERIC + TEXT + ["allocation"]:
+                latest = con.execute(
+                    "SELECT * FROM snapshots WHERE fund_id=? "
+                    "ORDER BY data_date DESC,id DESC LIMIT 1", (f["id"],)).fetchone()
+                if latest:
+                    if key == "allocation":
+                        restored = [dict(r) for r in con.execute(
+                            "SELECT asset_class,percentage,color FROM allocations "
+                            "WHERE snapshot_id=? ORDER BY sort_order,id", (latest["id"],))]
+                    else:
+                        restored = latest[key]
+                    _archive_effective(con, f, key, restored, utcnow_iso(),
+                                       origin="auto", source=latest["source"],
+                                       note="解除人工锁定，恢复自动采集值")
     return True
 
 
@@ -678,26 +725,216 @@ def admin_state(code=None):
         }
 
 
-def history(code=None, limit=300):
+def _clean_date(value):
+    if not value:
+        return None
+    s = str(value).strip()[:10]
+    try:
+        datetime.strptime(s, "%Y-%m-%d")
+        return s
+    except ValueError:
+        return None
+
+
+def history(code=None, limit=300, *, field=None, date_from=None, date_to=None,
+            source=None, record_type=None, status=None, page=1, page_size=None,
+            order="desc", all_rows=False, exclude_recheck=False):
+    """Complete historical archive query with filters and explicit totals.
+
+    Nothing is silently truncated: every dataset reports its full row count,
+    ``page_size=0`` (or ``all_rows=True``) returns everything, and a very large
+    request is capped only with an explicit ``truncated`` flag + total.
+    """
+    code = (code or "").strip().upper() or None
+    field = (field or "").strip() or None
+    date_from = _clean_date(date_from)
+    date_to = _clean_date(date_to)
+    source = (source or "").strip() or None
+    record_type = (record_type or "").strip() or None
+    status = (status or "").strip() or None
+    order = "asc" if str(order or "").lower() == "asc" else "desc"
+
+    if all_rows:
+        ps = 0
+    elif page_size is None:
+        ps = int(limit) if limit else 200
+    else:
+        ps = int(page_size)
+    if ps < 0:
+        ps = 0
+    MAX_PAGE = 50000
+    capped = ps > MAX_PAGE
+    if capped:
+        ps = MAX_PAGE
+    page = max(1, int(page or 1))
+    offset = (page - 1) * ps if ps > 0 else 0
+    limit_sql = "" if ps == 0 else " LIMIT ? OFFSET ?"
+    page_params = [] if ps == 0 else [ps, offset]
+    ord_sql = "ASC" if order == "asc" else "DESC"
+
+    out = {
+        "snapshots": [], "nav": [], "archive": [], "provenance": [], "events": [],
+        "totals": {"snapshots": 0, "nav": 0, "archive": 0, "provenance": 0,
+                   "events": 0},
+        "page": page, "page_size": ps, "order": order, "truncated": capped,
+        "filters": {"code": code, "field": field, "date_from": date_from,
+                    "date_to": date_to, "source": source,
+                    "record_type": record_type, "status": status},
+        "source_options": [], "unknown_code": False,
+    }
+
     with db() as con:
-        params, where = [], ""
+        fid = None
         if code:
             f = _fund(con, code)
-            if f:
-                where, params = "WHERE s.fund_id=?", [f["id"]]
-        snaps = [dict(r) for r in con.execute(
-            "SELECT s.id,f.code AS fund_code,s.data_date,s.retrieved_at,s.source,s.origin,"
-            "s.last_price,s.total_value,s.shares,s.investors,s.qc_flags "
-            "FROM snapshots s JOIN funds f ON f.id=s.fund_id " + where +
-            " ORDER BY s.data_date DESC,s.id DESC LIMIT ?", (*params, limit)
-        )]
-        navs = [dict(r) for r in con.execute(
-            "SELECT n.id,f.code AS fund_code,n.nav_date,n.nav_value,n.source,n.origin "
-            "FROM nav_history n JOIN funds f ON f.id=n.fund_id "
-            + ("WHERE n.fund_id=? " if params else "") +
-            "ORDER BY n.nav_date DESC LIMIT ?", (*params, limit)
-        )]
-        return {"snapshots": snaps, "nav": navs}
+            if not f:
+                out["unknown_code"] = True
+                out["source_options"] = _source_options(con)
+                return out
+            fid = f["id"]
+
+        # ---------------- field-level archive ----------------
+        w, p = ["1=1"], []
+        if fid:
+            w.append("h.fund_id=?"); p.append(fid)
+        if field:
+            w.append("h.field_key=?"); p.append(field)
+        if date_from:
+            w.append("h.data_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("h.data_date<=?"); p.append(date_to)
+        if source:
+            w.append("h.source LIKE ?"); p.append("%" + source + "%")
+        if record_type:
+            w.append("h.record_type=?"); p.append(record_type)
+        if status:
+            w.append("h.status=?"); p.append(status)
+        if exclude_recheck:
+            w.append("h.record_type<>'recheck'")
+        where = " AND ".join(w)
+        out["totals"]["archive"] = con.execute(
+            "SELECT COUNT(*) FROM history_archive h WHERE " + where, p).fetchone()[0]
+        out["archive"] = [dict(r) for r in con.execute(
+            "SELECT h.id,h.fund_code,h.field_key,h.raw_value,h.normalized_value,"
+            "h.text_value,h.unit,h.data_date,h.source,h.source_label,h.caliber,"
+            "h.retrieved_at,h.run_id,h.origin,h.version,h.record_type,"
+            "h.is_current,h.status,h.changed,h.supersedes_id,h.note,h.qc_flags "
+            "FROM history_archive h WHERE " + where +
+            " ORDER BY h.data_date " + ord_sql + ", h.version " + ord_sql +
+            ", h.id " + ord_sql + limit_sql, (*p, *page_params))]
+
+        # ---------------- snapshots (versions preserved) ----------------
+        w, p = ["1=1"], []
+        if fid:
+            w.append("s.fund_id=?"); p.append(fid)
+        if date_from:
+            w.append("s.data_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("s.data_date<=?"); p.append(date_to)
+        if source:
+            w.append("s.source LIKE ?"); p.append("%" + source + "%")
+        if record_type == "original":
+            w.append("COALESCE(s.version,1)=1")
+        elif record_type == "correction":
+            w.append("COALESCE(s.version,1)>1")
+        if status == "effective":
+            w.append("s.is_current=1")
+        elif status == "superseded":
+            w.append("s.is_current=0")
+        where = " AND ".join(w)
+        out["totals"]["snapshots"] = con.execute(
+            "SELECT COUNT(*) FROM snapshots s WHERE " + where, p).fetchone()[0]
+        out["snapshots"] = [dict(r) for r in con.execute(
+            "SELECT s.id,f.code AS fund_code,s.data_date,s.retrieved_at,s.source,"
+            "s.origin,s.last_price,s.total_value,s.shares,s.investors,s.qc_flags,"
+            "COALESCE(s.version,1) AS version,COALESCE(s.is_current,1) AS is_current,"
+            "s.supersedes_id,s.run_id,"
+            "CASE WHEN COALESCE(s.version,1)>1 THEN 'correction' ELSE 'original' END AS record_type,"
+            "CASE WHEN COALESCE(s.is_current,1)=1 THEN 'effective' ELSE 'superseded' END AS status "
+            "FROM snapshots s JOIN funds f ON f.id=s.fund_id WHERE " + where +
+            " ORDER BY s.data_date " + ord_sql + ", s.id " + ord_sql + limit_sql,
+            (*p, *page_params))]
+
+        # ---------------- NAV history ----------------
+        w, p = ["1=1"], []
+        if fid:
+            w.append("n.fund_id=?"); p.append(fid)
+        if date_from:
+            w.append("n.nav_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("n.nav_date<=?"); p.append(date_to)
+        if source:
+            w.append("n.source LIKE ?"); p.append("%" + source + "%")
+        where = " AND ".join(w)
+        out["totals"]["nav"] = con.execute(
+            "SELECT COUNT(*) FROM nav_history n WHERE " + where, p).fetchone()[0]
+        out["nav"] = [dict(r) for r in con.execute(
+            "SELECT n.id,f.code AS fund_code,n.nav_date,n.nav_value,n.source,"
+            "n.origin,n.caliber,n.retrieved_at "
+            "FROM nav_history n JOIN funds f ON f.id=n.fund_id WHERE " + where +
+            " ORDER BY n.nav_date " + ord_sql + ", n.id " + ord_sql + limit_sql,
+            (*p, *page_params))]
+
+        # ---------------- provenance history ----------------
+        w, p = ["1=1"], []
+        if fid:
+            w.append("mh.fund_id=?"); p.append(fid)
+        if field:
+            w.append("mh.field_key=?"); p.append(field)
+        if date_from:
+            w.append("mh.data_date>=?"); p.append(date_from)
+        if date_to:
+            w.append("mh.data_date<=?"); p.append(date_to)
+        if source:
+            w.append("mh.source LIKE ?"); p.append("%" + source + "%")
+        where = " AND ".join(w)
+        out["totals"]["provenance"] = con.execute(
+            "SELECT COUNT(*) FROM field_meta_history mh WHERE " + where, p).fetchone()[0]
+        out["provenance"] = [dict(r) for r in con.execute(
+            "SELECT mh.id,COALESCE(mh.fund_code,f.code) AS fund_code,mh.field_key,"
+            "mh.source,mh.source_url,mh.source_label,mh.data_date,mh.retrieved_at,"
+            "mh.status,mh.note,mh.raw_value,mh.unit,mh.caliber,mh.prev_source,"
+            "mh.prev_raw_value,mh.prev_status,mh.changed,mh.run_id,mh.recorded_at "
+            "FROM field_meta_history mh LEFT JOIN funds f ON f.id=mh.fund_id WHERE "
+            + where + " ORDER BY mh.recorded_at " + ord_sql + ", mh.id " + ord_sql
+            + limit_sql, (*p, *page_params))]
+
+        # ---------------- collection events (incl. failures) ----------------
+        w, p = ["1=1"], []
+        if code:
+            w.append("e.fund_code=?"); p.append(code)
+        if date_from:
+            w.append("substr(e.attempt_at,1,10)>=?"); p.append(date_from)
+        if date_to:
+            w.append("substr(e.attempt_at,1,10)<=?"); p.append(date_to)
+        if source:
+            w.append("e.source LIKE ?"); p.append("%" + source + "%")
+        if status in ("updated", "unchanged", "not_published", "failed", "ok",
+                      "partial", "no_content"):
+            w.append("e.status=?"); p.append(status)
+        where = " AND ".join(w)
+        out["totals"]["events"] = con.execute(
+            "SELECT COUNT(*) FROM collection_events e WHERE " + where, p).fetchone()[0]
+        out["events"] = [dict(r) for r in con.execute(
+            "SELECT e.id,e.run_id,e.module,e.fund_code,e.attempt_at,e.status,"
+            "e.data_date,e.source,e.source_url,e.fields_collected,"
+            "e.fields_changed,e.nav_points_added,e.snapshot_id,e.error,"
+            "e.message,e.details FROM collection_events e WHERE " + where +
+            " ORDER BY e.attempt_at " + ord_sql + ", e.id " + ord_sql + limit_sql,
+            (*p, *page_params))]
+
+        out["source_options"] = _source_options(con)
+    return out
+
+
+def _source_options(con):
+    try:
+        rows = con.execute(
+            "SELECT DISTINCT source FROM history_archive WHERE source IS NOT NULL "
+            "AND source<>'' ORDER BY source").fetchall()
+        return [r["source"] for r in rows]
+    except Exception:                                  # noqa: BLE001
+        return []
 
 
 def recent_runs(limit=20):
