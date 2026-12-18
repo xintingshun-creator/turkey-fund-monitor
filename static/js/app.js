@@ -26,13 +26,16 @@
   };
   /* Official fund category — READ-ONLY presentation grouping.
      Verified against TEFAS official fonBilgiGetir `fonKategori` (2026-12-10):
-       Gayrimenkul Yatırım Fonları      -> RAA NGC BRE GF2 YG7 NH2 FT1 NUZ
+       Gayrimenkul Yatırım Fonları      -> RAA NGC GF2 YG7 NH2 FT1 NUZ
+       Proje Gayrimenkul Yatırım Fonu   -> BRE (Atlas Portföy Polat Birinci Proje GYF)
        Girişim Sermayesi Yatırım Fonu   -> SSR
      The group label also matches each fund's official name / SPK registration
-     in config.MANAGER_URLS. This map is display metadata only: every number on
-     screen still comes from /api/overview; no fund value is derived from it. */
+     in config.MANAGER_URLS: BRE's registered name contains "PROJE ... GAYRİMENKUL
+     YATIRIM FONU", so it is shown as PGYF. This map is display metadata only:
+     every number on screen still comes from /api/overview; no fund value is
+     derived from it. */
   var FUND_CATEGORY = {
-    RAA: "GYF", NGC: "GYF", BRE: "GYF", GF2: "GYF", YG7: "GYF",
+    RAA: "GYF", NGC: "GYF", BRE: "PGYF", GF2: "GYF", YG7: "GYF",
     NH2: "GYF", FT1: "GYF", NUZ: "GYF", SSR: "GSYF"
   };
   function orderedFunds(list) {
